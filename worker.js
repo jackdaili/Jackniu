@@ -243,7 +243,7 @@ async function renderTable(groupId, env) {
   for (const row of rows) {
     lines.push(`${row.respawn}｜${row.boss.name}｜${row.killer}｜${row.expired}`);
   }
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 function parseTaipeiTime(input) {
