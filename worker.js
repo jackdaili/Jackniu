@@ -109,8 +109,20 @@ function isAdmin(userId, env) {
   return (env.ADMIN_USER_IDS || '').split(',').map(x => x.trim()).includes(userId);
 }
 
+function normalizeBossName(value) {
+  const traditional = '測試國際時間記錄擊殺敵人紅綠王表查詢週期週固定刪除幫助';
+  const simplified  = '测试国际时间记录击杀敌人红绿王表查询周期周固定删除帮助';
+  const map = new Map([...traditional].map((ch, i) => [ch, [...simplified][i]]));
+  return [...String(value).trim().toLowerCase()].map(ch => map.get(ch) || ch).join('');
+}
+
 async function getBoss(groupId, name, env) {
-  return env.DB.prepare('SELECT * FROM bosses WHERE group_id=? AND lower(name)=lower(?) AND enabled=1').bind(groupId, name).first();
+  const { results = [] } = await env.DB.prepare(
+    'SELECT * FROM bosses WHERE group_id=? AND enabled=1'
+  ).bind(groupId).all();
+
+  const wanted = normalizeBossName(name);
+  return results.find(b => normalizeBossName(b.name) === wanted) || null;
 }
 
 async function renderTable(groupId, env) {
