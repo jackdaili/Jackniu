@@ -89,9 +89,9 @@ async function command(text, groupId, userId, env) {
     if (killedAt > Date.now()) return '擊殺時間不能晚於當前時間。';
 
     await env.DB.prepare(`
-      INSERT INTO kills (group_id, boss_id, killed_at, user_id, killer_type)
-      VALUES (?, ?, ?, ?, ?)
-    `).bind(groupId, boss.id, killedAt, userId, enemy ? 'enemy' : 'self').run();
+      INSERT INTO kills (group_id, boss_id, killed_at, user_id)
+      VALUES (?, ?, ?, ?)
+    `).bind(groupId, boss.id, killedAt, enemy ? 'enemy:' + userId : userId).run();
 
     return [
       '✅ 擊殺紀錄成功',
@@ -119,12 +119,12 @@ async function renderTable(groupId, env) {
   const now = Date.now();
   const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), '', '重生時間｜王名字｜自己／敵人｜過期次數'];
   for (const boss of results) {
-    const kill = await env.DB.prepare('SELECT killed_at, killer_type FROM kills WHERE group_id=? AND boss_id=? ORDER BY killed_at DESC LIMIT 1').bind(groupId, boss.id).first();
+    const kill = await env.DB.prepare('SELECT killed_at, user_id FROM kills WHERE group_id=? AND boss_id=? ORDER BY killed_at DESC LIMIT 1').bind(groupId, boss.id).first();
     let respawn = '尚未記錄';
     let killer = '—';
     let expired = '';
     if (kill) {
-      killer = kill.killer_type === 'enemy' ? '敵人吃' : '自己吃';
+      killer = (kill.user_id || '').startsWith('enemy:') ? '敵人吃' : '自己吃';
       if (boss.kind === 'cycle') {
         const interval = boss.interval_min * 60000;
         const next = kill.killed_at + interval;
