@@ -71,9 +71,42 @@ async function command(text, groupId, userId, env) {
       'k 王 敵：敵人吃，記錄當前時間',
       'k 王 時間：自己吃，記錄指定時間',
       'k 王 時間 敵：敵人吃，記錄指定時間',
-      '時間使用台北時間 24 小時制，例如 k 861 1111',
+      '時間使用台北時間 24 小時制，例如：k 861 1111',
+      '王名與簡稱（/ 表示兩個都能使用，不分大小寫及簡繁體）：',
+      '83飛龍：83',
+      '85飛龍：85',
+      '861左飛龍：861',
+      '862右飛龍：862',
+      '不死鳥★：鳥／不死鳥',
+      '伊弗利特★：EF',
+      '克特★：克特',
+      '力卡溫★：狼',
+      '卡司特王★：卡王',
+      '古代巨人★：古巨',
+      '四色：4',
+      '大腳瑪幽★：大腳',
+      '大黑長者：大黑／863',
+      '奈克諾斯★：57',
+      '巨型蠕蟲（海底）：大蟲',
+      '巨大守護螞蟻★：螞蟻',
+      '巨大飛龍★：巨飛',
+      '巨大鱷魚：2／鱷魚',
+      '強盜頭目：強盜',
+      '惡魔監視者：無簡稱',
+      '暗黑大將軍貝里斯★：大將軍／將軍',
+      '曼波兔王：兔王／曼波',
+      '樹精：231／樹',
+      '死亡騎士：死騎／05',
+      '测试王：無簡稱',
+      '烏勒庫斯★：23',
+      '紅王★：R',
+      '綠王★：G',
+      '蜘蛛：無簡稱',
+      '變形怪首領★：變',
+      '賽尼斯的分身：304',
+      '魔法師★：無簡稱',
       '管理員：牛牛 重置'
-    ].join('\n');
+    ].join('\\n');
   }
 
   if (/^(導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
@@ -142,10 +175,46 @@ function isAdmin(userId, env) {
   return (env.ADMIN_USER_IDS || '').split(',').map(x => x.trim()).includes(userId);
 }
 
+const BOSS_ALIASES = [
+  ['83飛龍', ['83']],
+  ['85飛龍', ['85']],
+  ['861左飛龍', ['861']],
+  ['862右飛龍', ['862']],
+  ['不死鳥★', ['鳥', '不死鳥']],
+  ['伊弗利特★', ['EF']],
+  ['克特★', ['克特']],
+  ['力卡溫★', ['狼']],
+  ['卡司特王★', ['卡王']],
+  ['古代巨人★', ['古巨']],
+  ['四色', ['4']],
+  ['大腳瑪幽★', ['大腳']],
+  ['大黑長者', ['大黑', '863']],
+  ['奈克諾斯★', ['57']],
+  ['巨型蠕蟲（海底）', ['大蟲']],
+  ['巨大守護螞蟻★', ['螞蟻']],
+  ['巨大飛龍★', ['巨飛']],
+  ['巨大鱷魚', ['2', '鱷魚']],
+  ['強盜頭目', ['強盜']],
+  ['暗黑大將軍貝里斯★', ['大將軍', '將軍']],
+  ['曼波兔王', ['兔王', '曼波']],
+  ['樹精', ['231', '樹']],
+  ['死亡騎士', ['死騎', '05']],
+  ['烏勒庫斯★', ['23']],
+  ['紅王★', ['R']],
+  ['綠王★', ['G']],
+  ['變形怪首領★', ['變']],
+  ['賽尼斯的分身', ['304']]
+];
+
 function normalizeBossName(value) {
-  const traditional = '測試國際時間記錄擊殺敵人紅綠王表查詢週期週固定刪除幫助';
-  const simplified  = '测试国际时间记录击杀敌人红绿王表查询周期周固定删除帮助';
-  const map = new Map([...traditional].map((ch, i) => [ch, [...simplified][i]]));
+  const pairs = [
+    ['測試國際時間記錄擊殺敵人紅綠王表查詢週期週固定刪除幫助飛龍鳥不死鳥伊弗利特力卡溫卡司特王古代巨人大腳瑪幽大黑長者奈克諾斯巨型蠕蟲海底巨大守護螞蟻巨大飛龍巨大鱷魚強盜頭目惡魔監視者暗黑大將軍貝里斯曼波兔王樹精死亡騎士烏勒庫斯變形怪首領賽尼斯的分身魔法師蜘蛛', '测试国际时间记录击杀敌人红绿王表查询周期周固定删除帮助飞龙鸟不死鸟伊弗利特力卡温卡司特王古代巨人大脚玛幽大黑长者奈克诺斯巨型蠕虫海底巨大守护蚂蚁巨大飞龙巨大鳄鱼强盗头目恶魔监视者暗黑大将军贝里斯曼波兔王树精死亡骑士乌勒库斯变形怪首领赛尼斯的分身魔法师蜘蛛']
+  ];
+  const map = new Map();
+  for (const [traditional, simplified] of pairs) {
+    const t = [...traditional], s = [...simplified];
+    for (let i = 0; i < Math.min(t.length, s.length); i++) map.set(t[i], s[i]);
+  }
   return [...String(value).trim().toLowerCase()].map(ch => map.get(ch) || ch).join('');
 }
 
@@ -155,7 +224,9 @@ async function getBoss(groupId, name, env) {
   ).bind(groupId).all();
 
   const wanted = normalizeBossName(name);
-  return results.find(b => normalizeBossName(b.name) === wanted) || null;
+  const alias = BOSS_ALIASES.find(([, names]) => names.some(a => normalizeBossName(a) === wanted));
+  const canonical = alias ? normalizeBossName(alias[0]) : wanted;
+  return results.find(b => normalizeBossName(b.name) === canonical) || null;
 }
 
 async function renderTable(groupId, env) {
