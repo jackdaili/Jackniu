@@ -46,6 +46,8 @@ async function handleEvent(event, env) {
 async function command(text, groupId, userId, env) {
   if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env);
 
+  if (/^cx$/i.test(text)) return renderAliases();
+
   if (/^(我的ID|myid)$/i.test(text)) return userId ? '你的 LINE User ID：\n' + userId : '目前無法取得你的 LINE User ID。';
 
   if (/^(管理員檢查|管理员检查)$/.test(text)) {
@@ -70,6 +72,7 @@ async function command(text, groupId, userId, env) {
       'k 王 敵：敵人吃，記錄當前時間',
       'k 王 時間：自己吃，記錄指定時間',
       'k 王 時間 敵：敵人吃，記錄指定時間',
+      'cx：查看全部 BOSS 簡稱（不區分大小寫）',
       '時間使用台北時間 24 小時制，例如：k 861 1111',
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
       '管理員：牛牛 重置'
@@ -176,8 +179,15 @@ const BOSS_ALIASES = [
   ['紅王★', ['R']],
   ['綠王★', ['G']],
   ['變形怪首領★', ['變']],
-  ['賽尼斯的分身', ['304']]
+  ['賽尼斯的分身', ['304', '賽尼斯']]
 ];
+
+function renderAliases() {
+  return [
+    '📖 BOSS 簡稱對照表',
+    ...BOSS_ALIASES.map(([boss, aliases]) => boss + '：' + aliases.join('、'))
+  ].join('\n');
+}
 
 function normalizeBossName(value) {
   const pairs = [
