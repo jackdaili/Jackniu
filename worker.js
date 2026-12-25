@@ -62,6 +62,25 @@ async function command(text, groupId, userId, env) {
     ].join('\n');
   }
 
+  if (/^(導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
+    if (!isAdmin(userId, env)) return '只有管理員可以匯入週期王表。';
+    const data = [
+      ['伊弗利特★',120],['861左飛龍',120],['862右飛龍',120],['綠王★',120],['紅王★',120],['四色',120],['魔法師★',120],['巨型蠕蟲（海底）',120],
+      ['大黑長者',180],['83飛龍',180],['85飛龍',180],['強盜頭目',180],['曼波兔王',180],['賽尼斯的分身',180],['樹精',180],['巨大鱷魚',180],['大腳瑪幽★',180],
+      ['變形怪首領★',210],['巨大守護螞蟻★',210],['死亡騎士',240],['奈克諾斯★',240],['蜘蛛',240],
+      ['巨大飛龍★',360],['惡魔監視者',360],['暗黑大將軍貝里斯★',360],['烏勒庫斯★',360],
+      ['卡司特王★',450],['不死鳥★',480],['力卡溫★',480],['古代巨人★',510],['克特★',600]
+    ];
+    let added = 0, skipped = 0;
+    for (const [name, minutes] of data) {
+      const exists = await getBoss(groupId, name, env);
+      if (exists) { skipped++; continue; }
+      await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?,'cycle',?,1)").bind(groupId,name,minutes).run();
+      added++;
+    }
+    return `✅ 週期王表匯入完成：新增 ${added} 隻，略過已存在的 ${skipped} 隻。\n輸入 kb 查看全部王表。`;
+  }
+
   if (/^牛牛\s*重置$/.test(text)) {
     if (!isAdmin(userId, env)) return '只有管理員可以重置王表。';
     await env.DB.prepare('DELETE FROM kills WHERE group_id=?').bind(groupId).run();
