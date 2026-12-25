@@ -198,29 +198,52 @@ async function getBoss(groupId, name, env) {
 }
 
 async function renderTable(groupId, env) {
-  const {results = []} = await env.DB.prepare('SELECT * FROM bosses WHERE group_id=? AND enabled=1 ORDER BY kind,name').bind(groupId).all();
+  const {results = []} = await env.DB.prepare(
+    'SELECT * FROM bosses WHERE group_id=? AND enabled=1'
+  ).bind(groupId).all();
   if (!results.length) return '📜 王表目前是空的。';
+
   const now = Date.now();
-  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), '', '重生時間｜王名字｜自己／敵人｜過期次數'];
+  const rows = [];
   for (const boss of results) {
-    const kill = await env.DB.prepare('SELECT killed_at, user_id FROM kills WHERE group_id=? AND boss_id=? ORDER BY killed_at DESC LIMIT 1').bind(groupId, boss.id).first();
+    const kill = await env.DB.prepare(
+      'SELECT killed_at, user_id FROM kills WHERE group_id=? AND boss_id=? ORDER BY killed_at DESC LIMIT 1'
+    ).bind(groupId, boss.id).first();
+
     let respawn = '尚未記錄';
+    let respawnAt = null;
     let killer = '—';
     let expired = '';
+
     if (kill) {
       killer = (kill.user_id || '').startsWith('enemy:') ? '敵人吃' : '自己吃';
       if (boss.kind === 'cycle') {
         const interval = boss.interval_min * 60000;
-        const next = kill.killed_at + interval;
-        respawn = fmt(next);
-        if (now >= next) expired = '🔴' + (Math.floor((now - next) / interval) + 1);
+        respawnAt = kill.killed_at + interval;
+        respawn = fmt(respawnAt);
+        if (now >= respawnAt) {
+          expired = '🔴' + (Math.floor((now - respawnAt) / interval) + 1);
+        }
       } else {
         respawn = '固定刷新';
       }
     }
-    lines.push(`${respawn}｜${boss.name}｜${killer}｜${expired}`);
+
+    rows.push({boss, respawn, respawnAt, killer, expired});
   }
-  return lines.join('\n');
+
+  rows.sort((a, b) => {
+    if (a.respawnAt === null && b.respawnAt === null) return a.boss.name.localeCompare(b.boss.name, 'zh-Hant');
+    if (a.respawnAt === null) return 1;
+    if (b.respawnAt === null) return -1;
+    return a.respawnAt - b.respawnAt;
+  });
+
+  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), '', '重生時間｜王名字｜自己／敵人｜過期次數'];
+  for (const row of rows) {
+    lines.push(`${row.respawn}｜${row.boss.name}｜${row.killer}｜${row.expired}`);
+  }
+  return lines.join('\\n');
 }
 
 function parseTaipeiTime(input) {
