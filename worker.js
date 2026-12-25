@@ -74,7 +74,7 @@ async function command(text, groupId, userId, env) {
       '時間使用台北時間 24 小時制，例如：k 861 1111',
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
       '管理員：牛牛 重置'
-    ].join('\\n');
+    ].join('\n');
   }
 
   if (/^(導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
