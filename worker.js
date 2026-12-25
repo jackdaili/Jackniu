@@ -96,7 +96,7 @@ async function command(text, groupId, userId, env) {
     return `✅ 週期王表匯入完成：新增 ${added} 隻，略過已存在的 ${skipped} 隻。\n輸入 kb 查看全部王表。`;
   }
 
-  if (/^牛牛\s*重置$/.test(text)) {
+  if (/^重置$/.test(text)) {
     if (!isAdmin(userId, env)) return '只有管理員可以重置王表。';
     await env.DB.prepare('DELETE FROM kills WHERE group_id=?').bind(groupId).run();
     await env.DB.prepare('DELETE FROM reminders_sent WHERE reminder_key LIKE ?').bind(groupId + ':%').run();
