@@ -40,6 +40,7 @@ async function handleEvent(event, env) {
   if (answer) await reply(event.replyToken, answer, env);
 }
 async function command(text, groupId, userId, env) {
+  if (/^(我的ID|myid)$/i.test(text)) return userId ? `你的 LINE User ID：\\n${userId}` : '目前无法取得你的 LINE User ID，请在群组中发送此指令。';
   if (/^(帮助|help|指令)$/.test(text)) return '📖 天堂M王表指令\n王表：查看全部BOSS\n查询 名称：查看单只BOSS\n击杀 名称：记录现在击杀\n补录 名称 HH:mm：补录今天的击杀时间\n\n管理员：添加周期 名称 分钟；添加固定 名称 星期列表 HH:mm；删除 名称';
   if (/^(王表|今日王表)$/.test(text)) return renderTable(groupId, env);
   let m = text.match(/^查询\s+(.+)$/);
