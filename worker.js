@@ -37,7 +37,6 @@ async function handleEvent(event, env) {
   const groupId = source.groupId || source.roomId || source.userId;
   const userId = source.userId || '';
   if (!groupId) return;
-  await env.DB.prepare('INSERT OR IGNORE INTO groups (group_id, created_at) VALUES (?, ?)').bind(groupId, Date.now()).run();
   let answer;
   try { answer = await command(text, groupId, userId, env); }
   catch (e) { answer = '操作失敗：' + (e.message || '未知錯誤'); }
@@ -45,7 +44,8 @@ async function handleEvent(event, env) {
 }
 
 async function command(text, groupId, userId, env) {
-  if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env);
+  if (/^(kb|王表|查看王表|王表已經做好|王表已经做好|好了[,，]?王表已經做好|好了[,，]?王表已经做好)$/i.test(text)) return renderTable(groupId, env);
+  if (/^(謝謝|谢谢|thanks|thank you)$/i.test(text)) return '不客氣！有需要再輸入 kb 查看王表。';
 
   if (/^(我的ID|myid)$/i.test(text)) return userId ? '你的 LINE User ID：\n' + userId : '目前無法取得你的 LINE User ID。';
 
@@ -86,6 +86,7 @@ async function command(text, groupId, userId, env) {
       ['巨大飛龍★',360],['惡魔監視者',360],['暗黑大將軍貝里斯★',360],['烏勒庫斯★',360],
       ['卡司特王★',450],['不死鳥★',480],['力卡溫★',480],['古代巨人★',510],['克特★',600]
     ];
+    await ensureGroup(groupId, env);
     let added = 0, skipped = 0;
     for (const [name, minutes] of data) {
       const exists = await getBoss(groupId, name, env);
@@ -122,6 +123,7 @@ async function command(text, groupId, userId, env) {
     if (!killedAt) return '時間格式錯誤，請使用 24 小時制，例如：k 861 1111';
     if (killedAt > Date.now()) return '擊殺時間不能晚於當前時間。';
 
+    await ensureGroup(groupId, env);
     await env.DB.prepare(`
       INSERT INTO kills (group_id, boss_id, killed_at, user_id)
       VALUES (?, ?, ?, ?)
@@ -136,7 +138,11 @@ async function command(text, groupId, userId, env) {
     ].join('\n');
   }
 
-  return '無法辨識指令，輸入 kb 查看王表，輸入 幫助 查看使用方式。';
+  return null;
+}
+
+async function ensureGroup(groupId, env) {
+  await env.DB.prepare('INSERT OR IGNORE INTO groups (group_id, created_at) VALUES (?, ?)').bind(groupId, Date.now()).run();
 }
 
 function isAdmin(userId, env) {
