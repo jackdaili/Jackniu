@@ -31,7 +31,7 @@ async function verifySignature(body, signature, secret) {
 }
 async function handleEvent(event, env) {
   if (event.type !== 'message' || event.message.type !== 'text' || !event.replyToken) return;
-  const text = event.message.text.trim(), source = event.source || {};
+  const text = event.message.text.trim().replace(/^牛牛\\s*/, ''), source = event.source || {};
   const groupId = source.groupId || source.roomId || source.userId, userId = source.userId || '';
   if (!groupId) return;
   await env.DB.prepare('INSERT OR IGNORE INTO groups (group_id, created_at) VALUES (?, ?)').bind(groupId, Date.now()).run();
