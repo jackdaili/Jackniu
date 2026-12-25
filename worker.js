@@ -49,6 +49,20 @@ async function command(text, groupId, userId, env) {
 
   if (/^(我的ID|myid)$/i.test(text)) return userId ? '你的 LINE User ID：\n' + userId : '目前無法取得你的 LINE User ID。';
 
+  if (/^(管理員檢查|管理员检查)$/.test(text)) {
+    const raw = typeof env.ADMIN_USER_IDS === 'string' ? env.ADMIN_USER_IDS : '';
+    const ids = raw.split(',').map(x => x.trim()).filter(Boolean);
+    const matched = !!userId && ids.includes(userId);
+    return [
+      '🔎 管理員設定診斷',
+      'ADMIN_USER_IDS：' + (raw ? '已讀取' : '未讀取或空白'),
+      '設定帳號數量：' + ids.length,
+      '目前訊息的 LINE User ID：' + (userId ? '已取得' : '未取得'),
+      '管理員匹配：' + (matched ? '成功' : '失敗'),
+      '此檢查不會顯示或修改任何帳號 ID。'
+    ].join('\\n');
+  }
+
   if (/^(幫助|帮助|指令|help)$/i.test(text)) {
     return [
       '📖 天堂M王表機器人指令',
