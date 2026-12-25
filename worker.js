@@ -60,7 +60,7 @@ async function command(text, groupId, userId, env) {
       '目前訊息的 LINE User ID：' + (userId ? '已取得' : '未取得'),
       '管理員匹配：' + (matched ? '成功' : '失敗'),
       '此檢查不會顯示或修改任何帳號 ID。'
-    ].join('\\n');
+    ].join('\n');
   }
 
   if (/^(幫助|帮助|指令|help)$/i.test(text)) {
