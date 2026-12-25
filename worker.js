@@ -41,8 +41,25 @@ async function handleEvent(event, env) {
 }
 async function command(text, groupId, userId, env) {
   if (/^(我的ID|myid)$/i.test(text)) return userId ? `你的 LINE User ID：\\n${userId}` : '目前无法取得你的 LINE User ID，请在群组中发送此指令。';
-  if (/^(帮助|help|指令)$/.test(text)) return '📖 天堂M王表指令\n王表：查看全部BOSS\n查询 名称：查看单只BOSS\n击杀 名称：记录现在击杀\n补录 名称 HH:mm：补录今天的击杀时间\n\n管理员：添加周期 名称 分钟；添加固定 名称 星期列表 HH:mm；删除 名称';
+  if (/^(帮助|help|指令)$/.test(text)) return '📖 天堂M王表指令\n王表：查看全部BOSS\n查询 名称：查看单只BOSS\n击杀 名称：记录现在击杀\n补录 名称 HH:mm：补录今天的击杀时间\n\n管理员：导入周期王表（一次导入31只周期BOSS）；添加周期 名称 分钟；添加固定 名称 星期列表 HH:mm；删除 名称';
   if (/^(王表|今日王表)$/.test(text)) return renderTable(groupId, env);
+  if (text === '导入周期王表') {
+    if (!isAdmin(userId, env)) return '只有管理员可以导入王表。';
+    const data = [
+      ['伊弗利特★',120],['861左飛龍',120],['862右飛龍',120],['綠王★',120],['紅王★',120],['四色',120],['魔法師★',120],['巨型蠕蟲（海底）',120],
+      ['大黑長者',180],['83飛龍',180],['85飛龍',180],['強盜頭目',180],['曼波兔王',180],['賽尼斯的分身',180],['樹精',180],['巨大鱷魚',180],['大腳瑪幽★',180],
+      ['變形怪首領★',210],['巨大守護螞蟻★',210],['死亡騎士',240],['奈克諾斯★',240],['蜘蛛',240],
+      ['巨大飛龍★',360],['惡魔監視者',360],['暗黑大將軍貝里斯★',360],['烏勒庫斯★',360],
+      ['卡司特王★',450],['不死鳥★',480],['力卡溫★',480],['古代巨人★',510],['克特★',600]
+    ];
+    let added=0, skipped=0;
+    for (const [name,minutes] of data) {
+      const exists=await env.DB.prepare('SELECT id FROM bosses WHERE group_id=? AND lower(name)=lower(?) AND enabled=1').bind(groupId,name).first();
+      if (exists) { skipped++; continue; }
+      await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?, 'cycle', ?,1)").bind(groupId,name,minutes).run(); added++;
+    }
+    return `✅ 周期王表导入完成：新增 ${added} 只，跳过已存在的 ${skipped} 只。`;
+  }
   let m = text.match(/^查询\s+(.+)$/);
   if (m) return renderOne(groupId, m[1].trim(), env);
   m = text.match(/^击杀\s+(.+)$/);
