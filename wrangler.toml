@@ -7,5 +7,5 @@ crons = ["* * * * *"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "line-boss-timer"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_name = "line-boss-db"
+database_id = "a1c1846e-cbf1-44f3-a07d-85451549c1ed"
