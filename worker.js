@@ -44,8 +44,7 @@ async function handleEvent(event, env) {
 }
 
 async function command(text, groupId, userId, env) {
-  if (/^(kb|王表|查看王表|王表已經做好|王表已经做好|好了[,，]?王表已經做好|好了[,，]?王表已经做好)$/i.test(text)) return renderTable(groupId, env);
-  if (/^(謝謝|谢谢|thanks|thank you)$/i.test(text)) return '不客氣！有需要再輸入 kb 查看王表。';
+  if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env);
 
   if (/^(我的ID|myid)$/i.test(text)) return userId ? '你的 LINE User ID：\n' + userId : '目前無法取得你的 LINE User ID。';
 
