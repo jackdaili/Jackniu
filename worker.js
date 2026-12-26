@@ -93,7 +93,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '顏色說明：🟢 自己方擊殺　🟣 敵方擊殺　🔴 已過期（後方數字為過期次數）　⚪ 尚未記錄',
       '管理員：修正王名（更新舊王名，不刪除擊殺紀錄）',
       '管理員：牛牛 重置'
-    ].join('\\n');
+    ].join('\n');
   }
   if (/^(導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
     if (!isAdmin(userId, env)) return '只有管理員可以匯入週期王表。';
