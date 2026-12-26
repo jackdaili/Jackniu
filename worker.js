@@ -243,10 +243,15 @@ async function saveCheckin(groupId, userId, gameName, env, sourceType) {
 }
 
 async function renderCheckinList(groupId, env) {
-  await ensureCheckinTable(env);
-  const {results = []} = await env.DB.prepare(
-    'SELECT line_name,game_name,updated_at FROM member_checkins WHERE group_id=? ORDER BY line_name COLLATE NOCASE, game_name COLLATE NOCASE'
-  ).bind(groupId).all();
+  let results = [];
+  try {
+    const response = await env.DB.prepare(
+      'SELECT line_name,game_name FROM member_checkins WHERE group_id=? ORDER BY line_name COLLATE NOCASE, game_name COLLATE NOCASE'
+    ).bind(groupId).all();
+    results = response.results || [];
+  } catch (e) {
+    if (!String(e.message || e).toLowerCase().includes('no such table')) throw e;
+  }
   if (!results.length) return '📋 本群目前還沒有人簽到。\n輸入：簽到 遊戲名';
   const lines = ['📋 群員簽到名單','LINE 名稱｜遊戲名稱'];
   for (let i=0;i<results.length;i++) lines.push((i+1)+'. '+results[i].line_name+'｜'+results[i].game_name);
