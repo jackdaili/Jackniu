@@ -57,6 +57,11 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   if (shortLootMatch) return saveLoot(groupId, shortLootMatch[1], userId, env);
   const lootStatsMatch = text.match(/^掉寶統計(?:\s+(.+))?$/);
   if (lootStatsMatch) return renderLootStats(groupId, lootStatsMatch[1]?.trim() || '', env);
+  const deleteLootMatch = text.match(/^刪除掉寶\s+(\d+)$/);
+  if (deleteLootMatch) {
+    if (!isAdmin(userId, env)) return '只有管理員可以刪除掉寶紀錄。';
+    return deleteLoot(groupId, Number(deleteLootMatch[1]), env);
+  }
   const deleteCheckinMatch = text.match(/^刪除簽到\s+(.+)$/);
   if (deleteCheckinMatch) {
     if (!isAdmin(userId, env)) return '只有管理員可以刪除簽到記錄。';
@@ -106,6 +111,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '簽到名單：查看本群所有群員的 LINE 名稱與遊戲名稱',
       '掉寶 BOSS，物品，參加人員1，參加人員2：登記本群掉寶',
       '掉寶統計：查看本群最近掉寶紀錄；掉寶統計 BOSS：篩選指定 BOSS',
+      '管理員：刪除掉寶 編號（先用掉寶統計查看編號）',
       '管理員：刪除簽到 遊戲名（刪除該遊戲名稱的簽到記錄）',
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
       '查 王名／c 王名：查詢最近一次擊殺及登記人',
@@ -312,7 +318,7 @@ async function saveLoot(groupId, input, userId, env) {
 
 async function renderLootStats(groupId, filter, env) {
   await ensureLootTable(env);
-  let query = 'SELECT boss_name,killed_at,item_name,participants FROM loot_records WHERE group_id=?';
+  let query = 'SELECT id,boss_name,killed_at,item_name,participants FROM loot_records WHERE group_id=?';
   const args = [groupId];
   if (filter) {
     query += ' AND (boss_name LIKE ? OR item_name LIKE ?)';
@@ -323,12 +329,21 @@ async function renderLootStats(groupId, filter, env) {
   if (!results.length) return filter ? '找不到符合「' + filter + '」的掉寶紀錄。' : '📦 本群目前還沒有掉寶紀錄。';
   const lines = ['📦 BOSS 掉寶統計' + (filter ? '｜' + filter : '')];
   for (const row of results) {
-    lines.push('\n' + row.boss_name + '｜' + fmtTime(row.killed_at));
+    lines.push('\n編號：' + row.id + '｜' + row.boss_name + '｜' + fmtTime(row.killed_at));
     lines.push('掉落：' + row.item_name);
     lines.push('參加：' + row.participants);
   }
   lines.push('\n顯示最近 ' + results.length + ' 筆紀錄');
   return lines.join('\n');
+}
+
+async function deleteLoot(groupId, id, env) {
+  await ensureLootTable(env);
+  const result = await env.DB.prepare(
+    'DELETE FROM loot_records WHERE group_id=? AND id=?'
+  ).bind(groupId,id).run();
+  const count = result.meta?.changes || 0;
+  return count ? '🗑️ 已刪除本群掉寶紀錄 #' + id + '。' : '找不到本群掉寶紀錄 #' + id + '。';
 }
 
 async function deleteCheckin(groupId, gameName, env) {
