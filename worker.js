@@ -252,16 +252,33 @@ async function getBoss(groupId, name, env) {
 
 async function renderTable(groupId, env) {
   const {results = []} = await env.DB.prepare(
-    'SELECT * FROM bosses WHERE group_id=? AND enabled=1'
-  ).bind(groupId).all();
+    \`SELECT b.*,
+            k.killed_at AS latest_killed_at,
+            k.user_id AS latest_user_id
+       FROM bosses b
+       LEFT JOIN (
+         SELECT group_id, boss_id, killed_at, user_id,
+                ROW_NUMBER() OVER (
+                  PARTITION BY group_id, boss_id
+                  ORDER BY killed_at DESC, id DESC
+                ) AS rn
+           FROM kills
+          WHERE group_id=?
+       ) k
+         ON k.group_id=b.group_id
+        AND k.boss_id=b.id
+        AND k.rn=1
+      WHERE b.group_id=? AND b.enabled=1\`
+  ).bind(groupId, groupId).all();
   if (!results.length) return '📜 王表目前是空的。';
 
   const now = Date.now();
   const rows = [];
   for (const boss of results) {
-    const kill = await env.DB.prepare(
-      'SELECT killed_at, user_id FROM kills WHERE group_id=? AND boss_id=? ORDER BY killed_at DESC LIMIT 1'
-    ).bind(groupId, boss.id).first();
+    const kill = boss.latest_killed_at == null ? null : {
+      killed_at: boss.latest_killed_at,
+      user_id: boss.latest_user_id
+    };
 
     let respawn = '尚未記錄';
     let respawnAt = null;
@@ -302,11 +319,10 @@ async function renderTable(groupId, env) {
   const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), '🟢 10分鐘以上　🟡 10分鐘內　🔴 1分鐘內／已過期　⚪ 未記錄', ''];
   for (const row of rows) {
     const detail = row.expired ? '｜' + row.expired : '';
-    lines.push(`${row.status} ${row.respawn}｜${row.boss.name}｜${row.killer}${detail}`);
+    lines.push(\`\${row.status} \${row.respawn}｜\${row.boss.name}｜\${row.killer}\${detail}\`);
   }
-  return lines.join('\n');
+  return lines.join('\\n');
 }
-
 function parseTaipeiTime(input) {
   const match = input.match(/^(\d{2})(\d{2})$/) || input.match(/^(\d{2}):(\d{2})$/);
   if (!match) return null;
