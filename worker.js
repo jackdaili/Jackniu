@@ -53,6 +53,8 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   if (/^簽到名單$/.test(text)) return renderCheckinList(groupId, env);
   const lootMatch = text.match(/^掉寶\s+(.+)$/);
   if (lootMatch) return saveLoot(groupId, lootMatch[1], userId, env);
+  const shortLootMatch = text.match(/^b\s+(.+)$/i);
+  if (shortLootMatch) return saveLoot(groupId, shortLootMatch[1], userId, env);
   const lootStatsMatch = text.match(/^掉寶統計(?:\s+(.+))?$/);
   if (lootStatsMatch) return renderLootStats(groupId, lootStatsMatch[1]?.trim() || '', env);
   const deleteCheckinMatch = text.match(/^刪除簽到\s+(.+)$/);
