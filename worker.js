@@ -236,14 +236,15 @@ async function renderTable(groupId, env) {
       if (boss.kind === 'cycle') {
         const interval = boss.interval_min * 60000;
         respawnAt = kill.killed_at + interval;
-        respawn = fmt(respawnAt);
-        if (now >= respawnAt) {
-          expired = '過期' + (Math.floor((now - respawnAt) / interval) + 1);
-          status = '🔴';
-        } else {
-          const minutesLeft = Math.ceil((respawnAt - now) / 60000);
-          status = minutesLeft <= 1 ? '🔴' : minutesLeft <= 10 ? '🟡' : '🟢';
+        let shifted = 0;
+        if (now > respawnAt) {
+          shifted = Math.floor((now - respawnAt) / interval) + 1;
+          respawnAt += shifted * interval;
+          expired = '順移' + shifted + '次';
         }
+        respawn = fmt(respawnAt);
+        const minutesLeft = Math.ceil((respawnAt - now) / 60000);
+        status = minutesLeft <= 1 ? '🔴' : minutesLeft <= 10 ? '🟡' : '🟢';
       } else {
         respawn = '固定刷新';
         status = '🟢';
