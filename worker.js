@@ -50,7 +50,7 @@ async function handleEvent(event, env) {
 async function command(text, groupId, userId, isPrivate, env, sourceType) {
   if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env);
 
-  const lookupMatch = text.match(/^(?:查|c)\\s+(.+)$/i);
+  const lookupMatch = text.match(/^(?:查|c)\s+(.+)$/i);
   if (lookupMatch) return lookupBoss(groupId, lookupMatch[1].trim(), env, sourceType);
 
   if (/^cx$/i.test(text)) return renderAliases();
@@ -256,7 +256,7 @@ async function getBoss(groupId, name, env) {
 
 async function renderTable(groupId, env) {
   const {results = []} = await env.DB.prepare(
-    \`SELECT b.*,
+    `SELECT b.*,
             k.killed_at AS latest_killed_at,
             k.user_id AS latest_user_id
        FROM bosses b
@@ -272,7 +272,7 @@ async function renderTable(groupId, env) {
          ON k.group_id=b.group_id
         AND k.boss_id=b.id
         AND k.rn=1
-      WHERE b.group_id=? AND b.enabled=1\`
+      WHERE b.group_id=? AND b.enabled=1`
   ).bind(groupId, groupId).all();
   if (!results.length) return '📜 王表目前是空的。';
 
@@ -316,8 +316,8 @@ async function renderTable(groupId, env) {
   for (const row of rows) {
     const marker = row.expiredCount > 0 ? '🔴' + row.expiredCount : row.marker;
     lines.push(row.hasKill
-      ? \`\${marker} \${row.respawn}｜\${row.boss.name}\`
-      : \`⚪ 尚未記錄｜\${row.boss.name}\`);
+      ? `${marker} ${row.respawn}｜${row.boss.name}`
+      : `⚪ 尚未記錄｜${row.boss.name}`);
   }
   return lines.join('\n');
 }
@@ -337,10 +337,10 @@ async function lookupBoss(groupId, name, env, sourceType) {
   if (reporterId && env.LINE_CHANNEL_ACCESS_TOKEN) {
     try {
       let profileUrl;
-      if (sourceType === 'group') profileUrl = \`https://api.line.me/v2/bot/group/\${groupId}/member/\${reporterId}\`;
-      else if (sourceType === 'room') profileUrl = \`https://api.line.me/v2/bot/room/\${groupId}/member/\${reporterId}\`;
-      else profileUrl = \`https://api.line.me/v2/bot/profile/\${reporterId}\`;
-      const response = await fetch(profileUrl, {headers:{authorization:\`Bearer \${env.LINE_CHANNEL_ACCESS_TOKEN}\`}});
+      if (sourceType === 'group') profileUrl = `https://api.line.me/v2/bot/group/${groupId}/member/${reporterId}`;
+      else if (sourceType === 'room') profileUrl = `https://api.line.me/v2/bot/room/${groupId}/member/${reporterId}`;
+      else profileUrl = `https://api.line.me/v2/bot/profile/${reporterId}`;
+      const response = await fetch(profileUrl, {headers:{authorization:`Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`}});
       if (response.ok) {
         const profile = await response.json();
         reporterName = profile.displayName || reporterName;
