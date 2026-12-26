@@ -48,10 +48,14 @@ async function handleEvent(event, env) {
 }
 
 async function command(text, groupId, userId, isPrivate, env, sourceType) {
-  if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env);
+  const timezoneMatch = text.match(/^綁定時區\\s+(.+)$/);
+  if (timezoneMatch) return bindTimezone(userId, timezoneMatch[1].trim(), env);
+  if (/^我的時區$/.test(text)) return showTimezone(userId, env);
+  const timezone = await getUserTimezone(userId, env);
+  if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env, timezone);
 
   const lookupMatch = text.match(/^(?:查|c)\s+(.+)$/i);
-  if (lookupMatch) return lookupBoss(groupId, lookupMatch[1].trim(), env, sourceType);
+  if (lookupMatch) return lookupBoss(groupId, lookupMatch[1].trim(), env, sourceType, timezone);
 
   if (/^cx$/i.test(text)) return renderAliases();
 
@@ -81,7 +85,8 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       'k 王 時間：自己吃，記錄指定時間',
       'k 王 時間 敵：敵人吃，記錄指定時間',
       'cx：查看全部 BOSS 簡稱（不區分大小寫）',
-      '時間使用台北時間 24 小時制，例如：k 861 1111',
+      '時間依個人綁定時區解讀；例如先輸入：綁定時區 奧克蘭',
+      '綁定時區 城市：設定個人時區；我的時區：查看目前設定',
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
       '查 王名／c 王名：查詢最近一次擊殺及登記人',
       '顏色說明：🟢 自己方擊殺　🟣 敵方擊殺　🔴 已過期（後方數字為過期次數）　⚪ 尚未記錄',
@@ -158,7 +163,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     const boss = await getBoss(groupId, bossName, env);
     if (!boss) return '找不到這隻 BOSS：' + bossName;
 
-    const killedAt = timeText ? parseTaipeiTime(timeText) : Date.now();
+    const killedAt = timeText ? parseLocalTime(timeText, timezone) : Date.now();
     if (!killedAt) return '時間格式錯誤，請使用 24 小時制，例如：k 861 1111';
     if (killedAt > Date.now()) return '擊殺時間不能晚於當前時間。';
 
@@ -172,8 +177,8 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '✅ 擊殺紀錄成功',
       'BOSS：' + boss.name,
       '擊殺方：' + (enemy ? '敵人吃' : '自己吃'),
-      '擊殺時間：' + fmt(killedAt),
-      '預計重生：' + (boss.kind === 'cycle' ? fmt(killedAt + boss.interval_min * 60000) : '依固定刷新規則計算')
+      '擊殺時間：' + fmt(killedAt, timezone),
+      '預計重生：' + (boss.kind === 'cycle' ? fmt(killedAt + boss.interval_min * 60000, timezone) : '依固定刷新規則計算')
     ].join('\n');
   }
 
@@ -254,7 +259,7 @@ async function getBoss(groupId, name, env) {
   return results.find(b => normalizeBossName(b.name) === canonical) || null;
 }
 
-async function renderTable(groupId, env) {
+async function renderTable(groupId, env, timezone) {
   const {results = []} = await env.DB.prepare(
     `SELECT b.*,
             k.killed_at AS latest_killed_at,
@@ -296,7 +301,7 @@ async function renderTable(groupId, env) {
           respawnAt += expiredCount * interval;
           marker = '🔴';
         }
-        respawn = fmtTime(respawnAt);
+        respawn = fmtTime(respawnAt, timezone);
       } else {
         respawn = '固定刷新';
       }
@@ -312,7 +317,7 @@ async function renderTable(groupId, env) {
     return a.respawnAt - b.respawnAt;
   });
 
-  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmtTime(now), ''];
+  const lines = ['📜 天堂M BOSS 王表', '🕒 當地時間：' + fmtTime(now, timezone), ''];
   for (const row of rows) {
     const marker = row.expiredCount > 0 ? '🔴' : row.marker;
     const suffix = row.expiredCount > 0 ? '｜' + row.expiredCount : '';
@@ -323,7 +328,7 @@ async function renderTable(groupId, env) {
   return lines.join('\n');
 }
 
-async function lookupBoss(groupId, name, env, sourceType) {
+async function lookupBoss(groupId, name, env, sourceType, timezone) {
   const boss = await getBoss(groupId, name, env);
   if (!boss) return '找不到這隻 BOSS：' + name;
 
@@ -354,36 +359,66 @@ async function lookupBoss(groupId, name, env, sourceType) {
     'BOSS：' + boss.name,
     '擊殺方：' + (isEnemy ? '🟣 敵方' : '🟢 自己方'),
     (isEnemy ? '回報人：' : '登記人：') + reporterName,
-    '擊殺時間：' + fmtTime(kill.killed_at)
+    '擊殺時間：' + fmtTime(kill.killed_at, timezone)
   ];
-  if (boss.kind === 'cycle') lines.push('預計重生：' + fmtTime(kill.killed_at + boss.interval_min * 60000));
+  if (boss.kind === 'cycle') lines.push('預計重生：' + fmtTime(kill.killed_at + boss.interval_min * 60000, timezone));
   else lines.push('刷新方式：固定刷新');
   return lines.join('\n');
 }
 
-function fmtTime(ms) {
-  return new Intl.DateTimeFormat('zh-TW', {timeZone:TZ, hour:'2-digit', minute:'2-digit', hour12:false}).format(new Date(ms));
+const TIMEZONE_CITIES = {
+  '奧克蘭':'Pacific/Auckland','紐西蘭':'Pacific/Auckland','新西蘭':'Pacific/Auckland','auckland':'Pacific/Auckland',
+  '台北':'Asia/Taipei','臺北':'Asia/Taipei','台灣':'Asia/Taipei','臺灣':'Asia/Taipei','taipei':'Asia/Taipei',
+  '香港':'Asia/Hong_Kong','hong kong':'Asia/Hong_Kong','澳門':'Asia/Macau','上海':'Asia/Shanghai','北京':'Asia/Shanghai','中國':'Asia/Shanghai',
+  '東京':'Asia/Tokyo','日本':'Asia/Tokyo','tokyo':'Asia/Tokyo','首爾':'Asia/Seoul','韓國':'Asia/Seoul',
+  '新加坡':'Asia/Singapore','singapore':'Asia/Singapore','曼谷':'Asia/Bangkok','泰國':'Asia/Bangkok',
+  '雪梨':'Australia/Sydney','悉尼':'Australia/Sydney','墨爾本':'Australia/Melbourne','布里斯本':'Australia/Brisbane','珀斯':'Australia/Perth',
+  '倫敦':'Europe/London','london':'Europe/London','巴黎':'Europe/Paris','柏林':'Europe/Berlin',
+  '洛杉磯':'America/Los_Angeles','舊金山':'America/Los_Angeles','溫哥華':'America/Vancouver','紐約':'America/New_York','多倫多':'America/Toronto'
+};
+async function ensureTimezoneTable(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS user_timezones (user_id TEXT PRIMARY KEY, timezone TEXT NOT NULL, updated_at INTEGER NOT NULL)').run();
 }
-function parseTaipeiTime(input) {
+async function getUserTimezone(userId, env) {
+  if (!userId) return TZ;
+  await ensureTimezoneTable(env);
+  const row = await env.DB.prepare('SELECT timezone FROM user_timezones WHERE user_id=?').bind(userId).first();
+  return row?.timezone || TZ;
+}
+async function bindTimezone(userId, city, env) {
+  if (!userId) return '無法取得你的 LINE User ID，請重新操作。';
+  const timezone = TIMEZONE_CITIES[city] || TIMEZONE_CITIES[city.toLowerCase()];
+  if (!timezone) return '找不到這個地區。可用例如：奧克蘭、台北、香港、東京、雪梨、墨爾本、倫敦、洛杉磯、紐約。';
+  await ensureTimezoneTable(env);
+  await env.DB.prepare('INSERT INTO user_timezones (user_id,timezone,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET timezone=excluded.timezone, updated_at=excluded.updated_at').bind(userId,timezone,Date.now()).run();
+  return '✅ 時區綁定成功：' + city + '\n時區：' + timezone + '\n王表及你輸入的擊殺時間將使用此地區時間，夏令時間會自動調整。';
+}
+async function showTimezone(userId, env) {
+  const timezone = await getUserTimezone(userId, env);
+  return '🌏 你目前綁定的時區：' + timezone + '\n如需更改，輸入：綁定時區 奧克蘭';
+}
+function fmtTime(ms, timezone = TZ) {
+  return new Intl.DateTimeFormat('zh-TW', {timeZone:timezone, hour:'2-digit', minute:'2-digit', hour12:false}).format(new Date(ms));
+}
+function parseLocalTime(input, timezone = TZ) {
   const match = input.match(/^(\d{2})(\d{2})$/) || input.match(/^(\d{2}):(\d{2})$/);
   if (!match) return null;
   const h = Number(match[1]), m = Number(match[2]);
   if (h > 23 || m > 59) return null;
-  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
   const date = Object.fromEntries(parts.map(p => [p.type,p.value]));
   const iso = `${date.year}-${date.month}-${date.day}T${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:00`;
   let guess = Date.parse(iso + 'Z');
   for (let i=0;i<3;i++) {
-    const zone = new Intl.DateTimeFormat('en-US',{timeZone:TZ,timeZoneName:'longOffset'}).formatToParts(new Date(guess)).find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
+    const zone = new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'longOffset'}).formatToParts(new Date(guess)).find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
     const offset = zone.match(/GMT([+-])(\d{2}):(\d{2})/);
     const minutes = offset ? (offset[1] === '-' ? -1 : 1) * (Number(offset[2])*60 + Number(offset[3])) : 0;
     guess = Date.parse(iso + 'Z') - minutes*60000;
   }
   return guess;
 }
-
-function fmt(ms) {
-  return new Intl.DateTimeFormat('zh-TW',{timeZone:TZ,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ms));
+function fmt(ms, timezone = TZ) {
+  return new Intl.DateTimeFormat('zh-TW',{timeZone:timezone,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(ms));
 }
 
 async function sendDueReminders(env) {
