@@ -229,6 +229,7 @@ async function renderTable(groupId, env) {
     let respawnAt = null;
     let killer = '—';
     let expired = '';
+    let status = '⚪';
 
     if (kill) {
       killer = (kill.user_id || '').startsWith('enemy:') ? '敵人吃' : '自己吃';
@@ -237,14 +238,19 @@ async function renderTable(groupId, env) {
         respawnAt = kill.killed_at + interval;
         respawn = fmt(respawnAt);
         if (now >= respawnAt) {
-          expired = '🔴' + (Math.floor((now - respawnAt) / interval) + 1);
+          expired = '過期' + (Math.floor((now - respawnAt) / interval) + 1);
+          status = '🔴';
+        } else {
+          const minutesLeft = Math.ceil((respawnAt - now) / 60000);
+          status = minutesLeft <= 1 ? '🔴' : minutesLeft <= 10 ? '🟡' : '🟢';
         }
       } else {
         respawn = '固定刷新';
+        status = '🟢';
       }
     }
 
-    rows.push({boss, respawn, respawnAt, killer, expired});
+    rows.push({boss, respawn, respawnAt, killer, expired, status});
   }
 
   rows.sort((a, b) => {
@@ -254,9 +260,10 @@ async function renderTable(groupId, env) {
     return a.respawnAt - b.respawnAt;
   });
 
-  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), '', '重生時間｜王名字｜自己／敵人｜過期次數'];
+  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), '🟢 10分鐘以上　🟡 10分鐘內　🔴 1分鐘內／已過期　⚪ 未記錄', ''];
   for (const row of rows) {
-    lines.push(`${row.respawn}｜${row.boss.name}｜${row.killer}｜${row.expired}`);
+    const detail = row.expired ? '｜' + row.expired : '';
+    lines.push(`${row.status} ${row.respawn}｜${row.boss.name}｜${row.killer}${detail}`);
   }
   return lines.join('\n');
 }
