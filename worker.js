@@ -51,6 +51,10 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   const checkinMatch = text.match(/^簽到\s+(.+)$/);
   if (checkinMatch) return saveCheckin(groupId, userId, checkinMatch[1].trim(), env, sourceType);
   if (/^簽到名單$/.test(text)) return renderCheckinList(groupId, env);
+  const lootMatch = text.match(/^掉寶\s+(.+)$/);
+  if (lootMatch) return saveLoot(groupId, lootMatch[1], userId, env);
+  const lootStatsMatch = text.match(/^掉寶統計(?:\s+(.+))?$/);
+  if (lootStatsMatch) return renderLootStats(groupId, lootStatsMatch[1]?.trim() || '', env);
   const deleteCheckinMatch = text.match(/^刪除簽到\s+(.+)$/);
   if (deleteCheckinMatch) {
     if (!isAdmin(userId, env)) return '只有管理員可以刪除簽到記錄。';
@@ -98,6 +102,8 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '我的時區：查看目前綁定的時區',
       '簽到 遊戲名：登記或更新自己的遊戲名稱',
       '簽到名單：查看本群所有群員的 LINE 名稱與遊戲名稱',
+      '掉寶 BOSS，物品，參加人員1，參加人員2：登記本群掉寶',
+      '掉寶統計：查看本群最近掉寶紀錄；掉寶統計 BOSS：篩選指定 BOSS',
       '管理員：刪除簽到 遊戲名（刪除該遊戲名稱的簽到記錄）',
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
       '查 王名／c 王名：查詢最近一次擊殺及登記人',
@@ -256,6 +262,70 @@ async function renderCheckinList(groupId, env) {
   const lines = ['📋 群員簽到名單','LINE 名稱｜遊戲名稱'];
   for (let i=0;i<results.length;i++) lines.push((i+1)+'. '+results[i].line_name+'｜'+results[i].game_name);
   lines.push('簽到人數：'+results.length);
+  return lines.join('\n');
+}
+
+async function ensureLootTable(env) {
+  await env.DB.prepare(\`CREATE TABLE IF NOT EXISTS loot_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id TEXT NOT NULL,
+    kill_id INTEGER NOT NULL,
+    boss_name TEXT NOT NULL,
+    killed_at INTEGER NOT NULL,
+    item_name TEXT NOT NULL,
+    participants TEXT NOT NULL,
+    reporter_id TEXT,
+    created_at INTEGER NOT NULL
+  )\`).run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_loot_group_created ON loot_records(group_id,created_at DESC)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_loot_group_kill ON loot_records(group_id,kill_id)').run();
+}
+
+async function saveLoot(groupId, input, userId, env) {
+  const parts = input.split(/[，,]/).map(x => x.trim()).filter(Boolean);
+  if (parts.length < 3) return '格式：掉寶 BOSS，物品，參加人員1，參加人員2';
+  const bossName = parts[0];
+  const itemName = parts[1];
+  const participants = parts.slice(2).join('、').split(/[、，,]/).map(x => x.trim()).filter(Boolean);
+  if (!bossName || !itemName || !participants.length) return '格式：掉寶 BOSS，物品，參加人員1，參加人員2';
+  const boss = await getBoss(groupId, bossName, env);
+  if (!boss) return '找不到這隻 BOSS：' + bossName;
+  const kill = await env.DB.prepare(
+    'SELECT id,killed_at FROM kills WHERE group_id=? AND boss_id=? ORDER BY killed_at DESC,id DESC LIMIT 1'
+  ).bind(groupId,boss.id).first();
+  if (!kill) return '目前找不到「' + boss.name + '」的擊殺紀錄。請先輸入 k ' + boss.name + '，再登記掉寶。';
+  await ensureLootTable(env);
+  const uniqueParticipants = [...new Set(participants)];
+  await env.DB.prepare(
+    'INSERT INTO loot_records (group_id,kill_id,boss_name,killed_at,item_name,participants,reporter_id,created_at) VALUES (?,?,?,?,?,?,?,?)'
+  ).bind(groupId,kill.id,boss.name,kill.killed_at,itemName,uniqueParticipants.join('、'),userId || null,Date.now()).run();
+  return [
+    '✅ 掉寶紀錄成功',
+    'BOSS：' + boss.name,
+    '場次時間：' + fmtTime(kill.killed_at),
+    '掉落物品：' + itemName,
+    '參加人員：' + uniqueParticipants.join('、')
+  ].join('\n');
+}
+
+async function renderLootStats(groupId, filter, env) {
+  await ensureLootTable(env);
+  let query = 'SELECT boss_name,killed_at,item_name,participants FROM loot_records WHERE group_id=?';
+  const args = [groupId];
+  if (filter) {
+    query += ' AND (boss_name LIKE ? OR item_name LIKE ?)';
+    args.push('%' + filter + '%','%' + filter + '%');
+  }
+  query += ' ORDER BY killed_at DESC,id DESC LIMIT 30';
+  const {results = []} = await env.DB.prepare(query).bind(...args).all();
+  if (!results.length) return filter ? '找不到符合「' + filter + '」的掉寶紀錄。' : '📦 本群目前還沒有掉寶紀錄。';
+  const lines = ['📦 BOSS 掉寶統計' + (filter ? '｜' + filter : '')];
+  for (const row of results) {
+    lines.push('\n' + row.boss_name + '｜' + fmtTime(row.killed_at));
+    lines.push('掉落：' + row.item_name);
+    lines.push('參加：' + row.participants);
+  }
+  lines.push('\n顯示最近 ' + results.length + ' 筆紀錄');
   return lines.join('\n');
 }
 
