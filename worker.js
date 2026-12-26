@@ -52,7 +52,7 @@ async function command(text, groupId, userId, isPrivate, env) {
 
   if (/^cx$/i.test(text)) return isAdmin(userId, env) ? renderAliases() : '只有管理員可以查看此對照表。';
 
-  if (/^(我的ID|myid)$/i.test(text)) return userId ? '你的 LINE User ID：\n' + userId : '目前無法取得你的 LINE User ID。';
+  if (/^(我的ID|myid)$/i.test(text)) return isAdmin(userId, env) ? (userId ? '你的 LINE User ID：\n' + userId : '目前無法取得你的 LINE User ID。') : '只有管理員可以使用此指令。';
 
   if (/^(管理員檢查|管理员检查)$/.test(text)) {
     if (!isAdmin(userId, env)) return '只有管理員可以使用此指令。';
@@ -124,7 +124,7 @@ async function command(text, groupId, userId, isPrivate, env) {
         : await env.DB.prepare('UPDATE bosses SET name=? WHERE group_id=? AND name=?').bind(newName, groupId, oldName).run();
       updated += result.meta?.changes || 0;
     }
-    return (isPrivate ? '✅ 已同步修正所有群組及私聊王名：' : '✅ 本群王名修正完成：') + '更新 ' + updated + ' 筆。\\n原有擊殺紀錄已保留。
+    return (isPrivate ? '✅ 已同步修正所有群組及私聊王名：' : '✅ 本群王名修正完成：') + '更新 ' + updated + ' 筆。\\n原有擊殺紀錄已保留。';
   }
 
   if (/^重置$/.test(text)) {
