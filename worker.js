@@ -48,10 +48,10 @@ async function handleEvent(event, env) {
 }
 
 async function command(text, groupId, userId, isPrivate, env, sourceType) {
-  const checkinMatch = text.match(/^簽到\\s+(.+)$/);
+  const checkinMatch = text.match(/^簽到\s+(.+)$/);
   if (checkinMatch) return saveCheckin(groupId, userId, checkinMatch[1].trim(), env, sourceType);
   if (/^簽到名單$/.test(text)) return renderCheckinList(groupId, env);
-  const deleteCheckinMatch = text.match(/^刪除簽到\\s+(.+)$/);
+  const deleteCheckinMatch = text.match(/^刪除簽到\s+(.+)$/);
   if (deleteCheckinMatch) {
     if (!isAdmin(userId, env)) return '只有管理員可以刪除簽到記錄。';
     return deleteCheckin(groupId, deleteCheckinMatch[1].trim(), env);
@@ -239,7 +239,7 @@ async function saveCheckin(groupId, userId, gameName, env, sourceType) {
       game_name=excluded.game_name,
       updated_at=excluded.updated_at`).bind(groupId,userId,lineName,gameName,Date.now()).run();
   return (previous ? '🔄 簽到資料已更新' : '✅ 簽到成功') +
-    '\\nLINE 名稱：' + lineName + '\\n遊戲名稱：' + gameName;
+    '\nLINE 名稱：' + lineName + '\n遊戲名稱：' + gameName;
 }
 
 async function renderCheckinList(groupId, env) {
@@ -247,11 +247,11 @@ async function renderCheckinList(groupId, env) {
   const {results = []} = await env.DB.prepare(
     'SELECT line_name,game_name,updated_at FROM member_checkins WHERE group_id=? ORDER BY line_name COLLATE NOCASE, game_name COLLATE NOCASE'
   ).bind(groupId).all();
-  if (!results.length) return '📋 本群目前還沒有人簽到。\\n輸入：簽到 遊戲名';
+  if (!results.length) return '📋 本群目前還沒有人簽到。\n輸入：簽到 遊戲名';
   const lines = ['📋 群員簽到名單','LINE 名稱｜遊戲名稱'];
   for (let i=0;i<results.length;i++) lines.push((i+1)+'. '+results[i].line_name+'｜'+results[i].game_name);
   lines.push('簽到人數：'+results.length);
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 async function deleteCheckin(groupId, gameName, env) {
