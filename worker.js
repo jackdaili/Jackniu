@@ -314,9 +314,10 @@ async function renderTable(groupId, env) {
 
   const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmtTime(now), ''];
   for (const row of rows) {
-    const marker = row.expiredCount > 0 ? '🔴' + row.expiredCount : row.marker;
+    const marker = row.expiredCount > 0 ? '🔴' : row.marker;
+    const suffix = row.expiredCount > 0 ? '｜' + row.expiredCount : '';
     lines.push(row.hasKill
-      ? `${marker} ${row.respawn}｜${row.boss.name}`
+      ? `${marker} ${row.respawn}｜${row.boss.name}${suffix}`
       : `⚪ 尚未記錄｜${row.boss.name}`);
   }
   return lines.join('\n');
