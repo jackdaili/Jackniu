@@ -274,7 +274,7 @@ async function renderCheckinList(groupId, env) {
 }
 
 async function ensureLootTable(env) {
-  await env.DB.prepare(\`CREATE TABLE IF NOT EXISTS loot_records (
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS loot_records (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     group_id TEXT NOT NULL,
     kill_id INTEGER NOT NULL,
@@ -284,7 +284,7 @@ async function ensureLootTable(env) {
     participants TEXT NOT NULL,
     reporter_id TEXT,
     created_at INTEGER NOT NULL
-  )\`).run();
+  )`).run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_loot_group_created ON loot_records(group_id,created_at DESC)').run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_loot_group_kill ON loot_records(group_id,kill_id)').run();
 }
