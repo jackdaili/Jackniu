@@ -109,7 +109,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '我的時區：查看目前綁定的時區',
       '簽到 遊戲名：登記或更新自己的遊戲名稱',
       '簽到名單：查看本群所有群員的 LINE 名稱與遊戲名稱',
-      '掉寶 BOSS，物品，參加人員1，參加人員2：登記本群掉寶',
+      '掉寶／B BOSS 物品 參加人員：登記本群掉寶（B 不分大小寫；也可用逗號分隔）',
       '掉寶統計：查看本群最近掉寶紀錄；掉寶統計 BOSS：篩選指定 BOSS',
       '管理員：刪除掉寶 編號（先用掉寶統計查看編號）',
       '管理員：刪除簽到 遊戲名（刪除該遊戲名稱的簽到記錄）',
@@ -290,7 +290,9 @@ async function ensureLootTable(env) {
 }
 
 async function saveLoot(groupId, input, userId, env) {
-  const parts = input.split(/[，,]/).map(x => x.trim()).filter(Boolean);
+  const parts = /[，,]/.test(input)
+    ? input.split(/[，,]/).map(x => x.trim()).filter(Boolean)
+    : input.trim().split(/\\s+/).filter(Boolean);
   if (parts.length < 3) return '格式：掉寶 BOSS，物品，參加人員1，參加人員2';
   const bossName = parts[0];
   const itemName = parts[1];
