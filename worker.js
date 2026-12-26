@@ -80,10 +80,10 @@ async function command(text, groupId, userId, isPrivate, env) {
       'cx：查看全部 BOSS 簡稱（不區分大小寫）',
       '時間使用台北時間 24 小時制，例如：k 861 1111',
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
-      '管理員：修正王名（更新舊王名，不刪除擊殺紀錄）\n管理員：牛牛 重置'
-    ].join('\n');
+      '顏色說明：🟢 10分鐘以上　🟡 10分鐘內　🔴 已過期或1分鐘內　🟣 敵人擊殺　⚪ 尚未記錄',
+      '管理員：修正王名（更新舊王名，不刪除擊殺紀錄）\\n管理員：牛牛 重置'
+    ].join('\\n');
   }
-
   if (/^(導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
     if (!isAdmin(userId, env)) return '只有管理員可以匯入週期王表。';
     const data = [
@@ -287,7 +287,8 @@ async function renderTable(groupId, env) {
     let status = '⚪';
 
     if (kill) {
-      killer = (kill.user_id || '').startsWith('enemy:') ? '敵人吃' : '自己吃';
+      const isEnemy = (kill.user_id || '').startsWith('enemy:');
+      killer = isEnemy ? '🟣敵人吃' : '自己吃';
       if (boss.kind === 'cycle') {
         const interval = boss.interval_min * 60000;
         respawnAt = kill.killed_at + interval;
@@ -295,11 +296,11 @@ async function renderTable(groupId, env) {
         if (now > respawnAt) {
           shifted = Math.floor((now - respawnAt) / interval) + 1;
           respawnAt += shifted * interval;
-          expired = '順移' + shifted + '次';
+          expired = '過期' + shifted + '次';
         }
         respawn = fmt(respawnAt);
         const minutesLeft = Math.ceil((respawnAt - now) / 60000);
-        status = minutesLeft <= 1 ? '🔴' : minutesLeft <= 10 ? '🟡' : '🟢';
+        status = shifted > 0 ? '🔴' : minutesLeft <= 1 ? '🔴' : minutesLeft <= 10 ? '🟡' : '🟢';
       } else {
         respawn = '固定刷新';
         status = '🟢';
@@ -316,7 +317,7 @@ async function renderTable(groupId, env) {
     return a.respawnAt - b.respawnAt;
   });
 
-  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), '🟢 10分鐘以上　🟡 10分鐘內　🔴 1分鐘內／已過期　⚪ 未記錄', ''];
+  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), ''];
   for (const row of rows) {
     const detail = row.expired ? '｜' + row.expired : '';
     lines.push(`${row.status} ${row.respawn}｜${row.boss.name}｜${row.killer}${detail}`);
