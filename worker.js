@@ -321,7 +321,7 @@ async function renderTable(groupId, env) {
     const detail = row.expired ? '｜' + row.expired : '';
     lines.push(`${row.status} ${row.respawn}｜${row.boss.name}｜${row.killer}${detail}`);
   }
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 function parseTaipeiTime(input) {
   const match = input.match(/^(\d{2})(\d{2})$/) || input.match(/^(\d{2}):(\d{2})$/);
