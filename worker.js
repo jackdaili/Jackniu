@@ -48,6 +48,14 @@ async function handleEvent(event, env) {
 }
 
 async function command(text, groupId, userId, isPrivate, env, sourceType) {
+  const checkinMatch = text.match(/^簽到\\s+(.+)$/);
+  if (checkinMatch) return saveCheckin(groupId, userId, checkinMatch[1].trim(), env, sourceType);
+  if (/^簽到名單$/.test(text)) return renderCheckinList(groupId, env);
+  const deleteCheckinMatch = text.match(/^刪除簽到\\s+(.+)$/);
+  if (deleteCheckinMatch) {
+    if (!isAdmin(userId, env)) return '只有管理員可以刪除簽到記錄。';
+    return deleteCheckin(groupId, deleteCheckinMatch[1].trim(), env);
+  }
   const timezoneMatch = text.match(/^綁定時區\s+(.+)$/);
   if (timezoneMatch) return bindTimezone(userId, timezoneMatch[1].trim(), env);
   if (/^我的時區$/.test(text)) return showTimezone(userId, env);
@@ -88,6 +96,9 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '時間依個人綁定時區解讀；例如先輸入：綁定時區 奧克蘭',
       '綁定時區 城市：設定個人時區，例如：綁定時區 奧克蘭',
       '我的時區：查看目前綁定的時區',
+      '簽到 遊戲名：登記或更新自己的遊戲名稱',
+      '簽到名單：查看本群所有群員的 LINE 名稱與遊戲名稱',
+      '管理員：刪除簽到 遊戲名（刪除該遊戲名稱的簽到記錄）',
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
       '查 王名／c 王名：查詢最近一次擊殺及登記人',
       '顏色說明：🟢 自己方擊殺　🟣 敵方擊殺　🔴 已過期（後方數字為過期次數）　⚪ 尚未記錄',
@@ -185,6 +196,69 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   }
 
   return null;
+}
+
+async function ensureCheckinTable(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS member_checkins (
+    group_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    line_name TEXT NOT NULL,
+    game_name TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (group_id, user_id)
+  )`).run();
+}
+
+async function getLineDisplayName(groupId, userId, sourceType, env) {
+  if (!userId || !env.LINE_CHANNEL_ACCESS_TOKEN) return null;
+  let url;
+  if (sourceType === 'group') url = `https://api.line.me/v2/bot/group/${groupId}/member/${userId}`;
+  else if (sourceType === 'room') url = `https://api.line.me/v2/bot/room/${groupId}/member/${userId}`;
+  else url = `https://api.line.me/v2/bot/profile/${userId}`;
+  try {
+    const response = await fetch(url, {headers:{authorization:`Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`}});
+    if (!response.ok) return null;
+    const profile = await response.json();
+    return profile.displayName || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function saveCheckin(groupId, userId, gameName, env, sourceType) {
+  if (!userId) return '無法取得你的 LINE User ID，請重新簽到。';
+  if (!gameName || gameName.length > 40) return '遊戲名稱請控制在 1 至 40 個字元。';
+  await ensureCheckinTable(env);
+  const lineName = await getLineDisplayName(groupId, userId, sourceType, env);
+  if (!lineName) return '暫時無法取得你的 LINE 顯示名稱，請稍後再試。';
+  const previous = await env.DB.prepare('SELECT game_name FROM member_checkins WHERE group_id=? AND user_id=?').bind(groupId,userId).first();
+  await env.DB.prepare(`INSERT INTO member_checkins (group_id,user_id,line_name,game_name,updated_at)
+    VALUES (?,?,?,?,?)
+    ON CONFLICT(group_id,user_id) DO UPDATE SET
+      line_name=excluded.line_name,
+      game_name=excluded.game_name,
+      updated_at=excluded.updated_at`).bind(groupId,userId,lineName,gameName,Date.now()).run();
+  return (previous ? '🔄 簽到資料已更新' : '✅ 簽到成功') +
+    '\\nLINE 名稱：' + lineName + '\\n遊戲名稱：' + gameName;
+}
+
+async function renderCheckinList(groupId, env) {
+  await ensureCheckinTable(env);
+  const {results = []} = await env.DB.prepare(
+    'SELECT line_name,game_name,updated_at FROM member_checkins WHERE group_id=? ORDER BY line_name COLLATE NOCASE, game_name COLLATE NOCASE'
+  ).bind(groupId).all();
+  if (!results.length) return '📋 本群目前還沒有人簽到。\\n輸入：簽到 遊戲名';
+  const lines = ['📋 群員簽到名單','LINE 名稱｜遊戲名稱'];
+  for (let i=0;i<results.length;i++) lines.push((i+1)+'. '+results[i].line_name+'｜'+results[i].game_name);
+  lines.push('簽到人數：'+results.length);
+  return lines.join('\\n');
+}
+
+async function deleteCheckin(groupId, gameName, env) {
+  await ensureCheckinTable(env);
+  const result = await env.DB.prepare('DELETE FROM member_checkins WHERE group_id=? AND game_name=?').bind(groupId,gameName).run();
+  const count = result.meta?.changes || 0;
+  return count ? '🗑️ 已刪除遊戲名稱「'+gameName+'」的 '+count+' 筆簽到記錄。' : '找不到遊戲名稱「'+gameName+'」的簽到記錄。';
 }
 
 async function getAllGroupIds(env) {
