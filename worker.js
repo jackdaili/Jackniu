@@ -252,7 +252,7 @@ async function getBoss(groupId, name, env) {
 
 async function renderTable(groupId, env) {
   const {results = []} = await env.DB.prepare(
-    \`SELECT b.*,
+    `SELECT b.*,
             k.killed_at AS latest_killed_at,
             k.user_id AS latest_user_id
        FROM bosses b
@@ -268,7 +268,7 @@ async function renderTable(groupId, env) {
          ON k.group_id=b.group_id
         AND k.boss_id=b.id
         AND k.rn=1
-      WHERE b.group_id=? AND b.enabled=1\`
+      WHERE b.group_id=? AND b.enabled=1`
   ).bind(groupId, groupId).all();
   if (!results.length) return '📜 王表目前是空的。';
 
@@ -319,7 +319,7 @@ async function renderTable(groupId, env) {
   const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), '🟢 10分鐘以上　🟡 10分鐘內　🔴 1分鐘內／已過期　⚪ 未記錄', ''];
   for (const row of rows) {
     const detail = row.expired ? '｜' + row.expired : '';
-    lines.push(\`\${row.status} \${row.respawn}｜\${row.boss.name}｜\${row.killer}\${detail}\`);
+    lines.push(`${row.status} ${row.respawn}｜${row.boss.name}｜${row.killer}${detail}`);
   }
   return lines.join('\\n');
 }
