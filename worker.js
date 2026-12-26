@@ -283,7 +283,7 @@ async function renderTable(groupId, env) {
     let respawn = '尚未記錄';
     let respawnAt = null;
     let killer = '—';
-    let expired = '';
+    let expiredCount = 0;
     let status = '⚪';
 
     if (kill) {
@@ -296,7 +296,7 @@ async function renderTable(groupId, env) {
         if (now > respawnAt) {
           shifted = Math.floor((now - respawnAt) / interval) + 1;
           respawnAt += shifted * interval;
-          expired = '過期' + shifted + '次';
+          expiredCount = shifted;
         }
         respawn = fmt(respawnAt);
         const minutesLeft = Math.ceil((respawnAt - now) / 60000);
@@ -307,7 +307,7 @@ async function renderTable(groupId, env) {
       }
     }
 
-    rows.push({boss, respawn, respawnAt, killer, expired, status});
+    rows.push({boss, respawn, respawnAt, killer, expiredCount, status});
   }
 
   rows.sort((a, b) => {
@@ -319,8 +319,8 @@ async function renderTable(groupId, env) {
 
   const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), ''];
   for (const row of rows) {
-    const detail = row.expired ? '｜' + row.expired : '';
-    lines.push(`${row.status} ${row.respawn}｜${row.boss.name}｜${row.killer}${detail}`);
+    const marker = row.expiredCount > 0 ? '🔴' + row.expiredCount : row.status;
+    lines.push(`${marker} ${row.respawn}｜${row.boss.name}｜${row.killer}`);
   }
   return lines.join('\n');
 }
