@@ -41,14 +41,17 @@ async function handleEvent(event, env) {
   let answer;
   try {
     await ensureGroup(groupId, env);
-    answer = await command(text, groupId, userId, isPrivate, env);
+    answer = await command(text, groupId, userId, isPrivate, env, source.type);
   }
   catch (e) { answer = '操作失敗：' + (e.message || '未知錯誤'); }
   if (answer) await reply(event.replyToken, answer, env);
 }
 
-async function command(text, groupId, userId, isPrivate, env) {
+async function command(text, groupId, userId, isPrivate, env, sourceType) {
   if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env);
+
+  const lookupMatch = text.match(/^(?:查|c)\\s+(.+)$/i);
+  if (lookupMatch) return lookupBoss(groupId, lookupMatch[1].trim(), env, sourceType);
 
   if (/^cx$/i.test(text)) return renderAliases();
 
@@ -80,7 +83,8 @@ async function command(text, groupId, userId, isPrivate, env) {
       'cx：查看全部 BOSS 簡稱（不區分大小寫）',
       '時間使用台北時間 24 小時制，例如：k 861 1111',
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
-      '顏色說明：🟢 10分鐘以上　🟡 10分鐘內　🔴 已過期或1分鐘內　🟣 敵人擊殺　⚪ 尚未記錄',
+      '查 王名／c 王名：查詢最近一次擊殺及登記人',
+      '顏色說明：🟢 自己方擊殺　🟣 敵方擊殺　🔴 已過期（後方數字為過期次數）　⚪ 尚未記錄',
       '管理員：修正王名（更新舊王名，不刪除擊殺紀錄）\\n管理員：牛牛 重置'
     ].join('\\n');
   }
@@ -252,7 +256,7 @@ async function getBoss(groupId, name, env) {
 
 async function renderTable(groupId, env) {
   const {results = []} = await env.DB.prepare(
-    `SELECT b.*,
+    \`SELECT b.*,
             k.killed_at AS latest_killed_at,
             k.user_id AS latest_user_id
        FROM bosses b
@@ -268,46 +272,37 @@ async function renderTable(groupId, env) {
          ON k.group_id=b.group_id
         AND k.boss_id=b.id
         AND k.rn=1
-      WHERE b.group_id=? AND b.enabled=1`
+      WHERE b.group_id=? AND b.enabled=1\`
   ).bind(groupId, groupId).all();
   if (!results.length) return '📜 王表目前是空的。';
 
   const now = Date.now();
   const rows = [];
   for (const boss of results) {
-    const kill = boss.latest_killed_at == null ? null : {
-      killed_at: boss.latest_killed_at,
-      user_id: boss.latest_user_id
-    };
-
+    const hasKill = boss.latest_killed_at != null;
     let respawn = '尚未記錄';
     let respawnAt = null;
-    let killer = '—';
     let expiredCount = 0;
-    let status = '⚪';
+    let marker = '⚪';
 
-    if (kill) {
-      const isEnemy = (kill.user_id || '').startsWith('enemy:');
-      killer = isEnemy ? '🟣敵人吃' : '自己吃';
+    if (hasKill) {
+      const isEnemy = (boss.latest_user_id || '').startsWith('enemy:');
+      marker = isEnemy ? '🟣' : '🟢';
       if (boss.kind === 'cycle') {
         const interval = boss.interval_min * 60000;
-        respawnAt = kill.killed_at + interval;
-        let shifted = 0;
+        respawnAt = boss.latest_killed_at + interval;
         if (now > respawnAt) {
-          shifted = Math.floor((now - respawnAt) / interval) + 1;
-          respawnAt += shifted * interval;
-          expiredCount = shifted;
+          expiredCount = Math.floor((now - respawnAt) / interval) + 1;
+          respawnAt += expiredCount * interval;
+          marker = '🔴';
         }
-        respawn = fmt(respawnAt);
-        const minutesLeft = Math.ceil((respawnAt - now) / 60000);
-        status = shifted > 0 ? '🔴' : minutesLeft <= 1 ? '🔴' : minutesLeft <= 10 ? '🟡' : '🟢';
+        respawn = fmtTime(respawnAt);
       } else {
         respawn = '固定刷新';
-        status = '🟢';
       }
     }
 
-    rows.push({boss, respawn, respawnAt, killer, expiredCount, status});
+    rows.push({boss, respawn, respawnAt, expiredCount, marker, hasKill});
   }
 
   rows.sort((a, b) => {
@@ -317,12 +312,56 @@ async function renderTable(groupId, env) {
     return a.respawnAt - b.respawnAt;
   });
 
-  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmt(now), ''];
+  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmtTime(now), ''];
   for (const row of rows) {
-    const marker = row.expiredCount > 0 ? '🔴' + row.expiredCount : row.status;
-    lines.push(`${marker} ${row.respawn}｜${row.boss.name}｜${row.killer}`);
+    const marker = row.expiredCount > 0 ? '🔴' + row.expiredCount : row.marker;
+    lines.push(row.hasKill
+      ? \`\${marker} \${row.respawn}｜\${row.boss.name}\`
+      : \`⚪ 尚未記錄｜\${row.boss.name}\`);
   }
   return lines.join('\n');
+}
+
+async function lookupBoss(groupId, name, env, sourceType) {
+  const boss = await getBoss(groupId, name, env);
+  if (!boss) return '找不到這隻 BOSS：' + name;
+
+  const kill = await env.DB.prepare(
+    'SELECT killed_at, user_id FROM kills WHERE group_id=? AND boss_id=? ORDER BY killed_at DESC, id DESC LIMIT 1'
+  ).bind(groupId, boss.id).first();
+  if (!kill) return '🔎 ' + boss.name + '\n目前沒有擊殺紀錄。';
+
+  const isEnemy = (kill.user_id || '').startsWith('enemy:');
+  const reporterId = isEnemy ? kill.user_id.slice(6) : kill.user_id;
+  let reporterName = '無法取得名稱';
+  if (reporterId && env.LINE_CHANNEL_ACCESS_TOKEN) {
+    try {
+      let profileUrl;
+      if (sourceType === 'group') profileUrl = \`https://api.line.me/v2/bot/group/\${groupId}/member/\${reporterId}\`;
+      else if (sourceType === 'room') profileUrl = \`https://api.line.me/v2/bot/room/\${groupId}/member/\${reporterId}\`;
+      else profileUrl = \`https://api.line.me/v2/bot/profile/\${reporterId}\`;
+      const response = await fetch(profileUrl, {headers:{authorization:\`Bearer \${env.LINE_CHANNEL_ACCESS_TOKEN}\`}});
+      if (response.ok) {
+        const profile = await response.json();
+        reporterName = profile.displayName || reporterName;
+      }
+    } catch (_) {}
+  }
+
+  const lines = [
+    '🔎 BOSS 擊殺查詢',
+    'BOSS：' + boss.name,
+    '擊殺方：' + (isEnemy ? '🟣 敵方' : '🟢 自己方'),
+    (isEnemy ? '回報人：' : '登記人：') + reporterName,
+    '擊殺時間：' + fmtTime(kill.killed_at)
+  ];
+  if (boss.kind === 'cycle') lines.push('預計重生：' + fmtTime(kill.killed_at + boss.interval_min * 60000));
+  else lines.push('刷新方式：固定刷新');
+  return lines.join('\n');
+}
+
+function fmtTime(ms) {
+  return new Intl.DateTimeFormat('zh-TW', {timeZone:TZ, hour:'2-digit', minute:'2-digit', hour12:false}).format(new Date(ms));
 }
 function parseTaipeiTime(input) {
   const match = input.match(/^(\d{2})(\d{2})$/) || input.match(/^(\d{2}):(\d{2})$/);
