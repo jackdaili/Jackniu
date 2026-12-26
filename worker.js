@@ -292,7 +292,7 @@ async function ensureLootTable(env) {
 async function saveLoot(groupId, input, userId, env) {
   const parts = /[，,]/.test(input)
     ? input.split(/[，,]/).map(x => x.trim()).filter(Boolean)
-    : input.trim().split(/\\s+/).filter(Boolean);
+    : input.trim().split(/\s+/).filter(Boolean);
   if (parts.length < 3) return '格式：掉寶 BOSS，物品，參加人員1，參加人員2';
   const bossName = parts[0];
   const itemName = parts[1];
