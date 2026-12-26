@@ -48,7 +48,7 @@ async function handleEvent(event, env) {
 }
 
 async function command(text, groupId, userId, isPrivate, env, sourceType) {
-  const timezoneMatch = text.match(/^綁定時區\\s+(.+)$/);
+  const timezoneMatch = text.match(/^綁定時區\s+(.+)$/);
   if (timezoneMatch) return bindTimezone(userId, timezoneMatch[1].trim(), env);
   if (/^我的時區$/.test(text)) return showTimezone(userId, env);
   const timezone = await getUserTimezone(userId, env);
