@@ -50,7 +50,7 @@ async function handleEvent(event, env) {
 async function command(text, groupId, userId, isPrivate, env) {
   if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env);
 
-  if (/^cx$/i.test(text)) return isAdmin(userId, env) ? renderAliases() : '只有管理員可以查看此對照表。';
+  if (/^cx$/i.test(text)) return renderAliases();
 
   if (/^(我的ID|myid)$/i.test(text)) return isAdmin(userId, env) ? (userId ? '你的 LINE User ID：\n' + userId : '目前無法取得你的 LINE User ID。') : '只有管理員可以使用此指令。';
 
