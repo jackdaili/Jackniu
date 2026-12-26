@@ -106,7 +106,7 @@ async function command(text, groupId, userId, isPrivate, env) {
     }
     return isPrivate
       ? `✅ 已同步匯入所有群組及私聊：新增 ${added} 隻，略過已存在的 ${skipped} 隻。`
-      : `✅ 本群週期王表匯入完成：新增 ${added} 隻，略過已存在的 ${skipped} 隻。\\n輸入 kb 查看全部王表。`;
+      : `✅ 本群週期王表匯入完成：新增 ${added} 隻，略過已存在的 ${skipped} 隻。\n輸入 kb 查看全部王表。`;
   }
 
   if (/^(修正王名|更新王名)$/.test(text)) {
@@ -124,7 +124,7 @@ async function command(text, groupId, userId, isPrivate, env) {
         : await env.DB.prepare('UPDATE bosses SET name=? WHERE group_id=? AND name=?').bind(newName, groupId, oldName).run();
       updated += result.meta?.changes || 0;
     }
-    return (isPrivate ? '✅ 已同步修正所有群組及私聊王名：' : '✅ 本群王名修正完成：') + '更新 ' + updated + ' 筆。\\n原有擊殺紀錄已保留。';
+    return (isPrivate ? '✅ 已同步修正所有群組及私聊王名：' : '✅ 本群王名修正完成：') + '更新 ' + updated + ' 筆。\n原有擊殺紀錄已保留。';
   }
 
   if (/^重置$/.test(text)) {
