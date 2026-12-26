@@ -36,21 +36,26 @@ async function handleEvent(event, env) {
   const source = event.source || {};
   const groupId = source.groupId || source.roomId || source.userId;
   const userId = source.userId || '';
+  const isPrivate = source.type === 'user';
   if (!groupId) return;
   let answer;
-  try { answer = await command(text, groupId, userId, env); }
+  try {
+    await ensureGroup(groupId, env);
+    answer = await command(text, groupId, userId, isPrivate, env);
+  }
   catch (e) { answer = '操作失敗：' + (e.message || '未知錯誤'); }
   if (answer) await reply(event.replyToken, answer, env);
 }
 
-async function command(text, groupId, userId, env) {
+async function command(text, groupId, userId, isPrivate, env) {
   if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env);
 
-  if (/^cx$/i.test(text)) return renderAliases();
+  if (/^cx$/i.test(text)) return isAdmin(userId, env) ? renderAliases() : '只有管理員可以查看此對照表。';
 
   if (/^(我的ID|myid)$/i.test(text)) return userId ? '你的 LINE User ID：\n' + userId : '目前無法取得你的 LINE User ID。';
 
   if (/^(管理員檢查|管理员检查)$/.test(text)) {
+    if (!isAdmin(userId, env)) return '只有管理員可以使用此指令。';
     const raw = typeof env.ADMIN_USER_IDS === 'string' ? env.ADMIN_USER_IDS : '';
     const ids = raw.split(',').map(x => x.trim()).filter(Boolean);
     const matched = !!userId && ids.includes(userId);
@@ -88,15 +93,20 @@ async function command(text, groupId, userId, env) {
       ['巨大飛龍★',360],['惡魔監視者',360],['大將軍★',360],['烏勒庫斯★',360],
       ['卡司特王★',450],['不死鳥★',480],['力卡溫★',480],['古代巨人★',510],['克特★',600]
     ];
-    await ensureGroup(groupId, env);
+    const targetGroups = isPrivate ? await getAllGroupIds(env) : [groupId];
     let added = 0, skipped = 0;
-    for (const [name, minutes] of data) {
-      const exists = await getBoss(groupId, name, env);
-      if (exists) { skipped++; continue; }
-      await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?,'cycle',?,1)").bind(groupId,name,minutes).run();
-      added++;
+    for (const targetGroupId of targetGroups) {
+      await ensureGroup(targetGroupId, env);
+      for (const [name, minutes] of data) {
+        const exists = await getBoss(targetGroupId, name, env);
+        if (exists) { skipped++; continue; }
+        await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?,'cycle',?,1)").bind(targetGroupId,name,minutes).run();
+        added++;
+      }
     }
-    return `✅ 週期王表匯入完成：新增 ${added} 隻，略過已存在的 ${skipped} 隻。\n輸入 kb 查看全部王表。`;
+    return isPrivate
+      ? `✅ 已同步匯入所有群組及私聊：新增 ${added} 隻，略過已存在的 ${skipped} 隻。`
+      : `✅ 本群週期王表匯入完成：新增 ${added} 隻，略過已存在的 ${skipped} 隻。\\n輸入 kb 查看全部王表。`;
   }
 
   if (/^(修正王名|更新王名)$/.test(text)) {
@@ -109,19 +119,24 @@ async function command(text, groupId, userId, env) {
     ];
     let updated = 0;
     for (const [oldName, newName] of renames) {
-      const result = await env.DB.prepare(
-        'UPDATE bosses SET name=? WHERE group_id=? AND name=?'
-      ).bind(newName, groupId, oldName).run();
+      const result = isPrivate
+        ? await env.DB.prepare('UPDATE bosses SET name=? WHERE name=?').bind(newName, oldName).run()
+        : await env.DB.prepare('UPDATE bosses SET name=? WHERE group_id=? AND name=?').bind(newName, groupId, oldName).run();
       updated += result.meta?.changes || 0;
     }
-    return '✅ 王名修正完成：更新 ' + updated + ' 筆。\n原有擊殺紀錄已保留，輸入 kb 查看王表。';
+    return (isPrivate ? '✅ 已同步修正所有群組及私聊王名：' : '✅ 本群王名修正完成：') + '更新 ' + updated + ' 筆。\\n原有擊殺紀錄已保留。
   }
 
   if (/^重置$/.test(text)) {
     if (!isAdmin(userId, env)) return '只有管理員可以重置王表。';
+    if (isPrivate) {
+      await env.DB.prepare('DELETE FROM kills').run();
+      await env.DB.prepare('DELETE FROM reminders_sent').run();
+      return '✅ 已重置所有群組及私聊的擊殺紀錄與提醒記錄；BOSS 名稱、刷新週期均已保留。';
+    }
     await env.DB.prepare('DELETE FROM kills WHERE group_id=?').bind(groupId).run();
     await env.DB.prepare('DELETE FROM reminders_sent WHERE reminder_key LIKE ?').bind(groupId + ':%').run();
-    return '✅ 已重置全部王表擊殺紀錄及過期次數，BOSS 名稱與刷新週期均已保留。';
+    return '✅ 已重置本群擊殺紀錄及提醒記錄；其他群組不受影響。';
   }
 
   const m = text.match(/^k\s+(.+)$/i);
@@ -159,6 +174,11 @@ async function command(text, groupId, userId, env) {
   }
 
   return null;
+}
+
+async function getAllGroupIds(env) {
+  const { results = [] } = await env.DB.prepare('SELECT group_id FROM groups').all();
+  return [...new Set(results.map(row => row.group_id).filter(Boolean))];
 }
 
 async function ensureGroup(groupId, env) {
