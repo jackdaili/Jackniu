@@ -116,10 +116,32 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
       '查 王名／c 王名：查詢最近一次擊殺及登記人',
       '顏色說明：🟢 自己方擊殺　🟣 敵方擊殺　🔴 已過期（後方數字為過期次數）　⚪ 尚未記錄',
-      '管理員：修正王名（更新舊王名，不刪除擊殺紀錄）',
+      '管理員：導入固定王表（新增固定星期及時間刷新王）',\n      '管理員：修正王名（更新舊王名，不刪除擊殺紀錄）',
       '管理員：牛牛 重置'
     ].join('\n');
   }
+  if (/^(導入固定王表|导入固定王表|匯入固定王表)$/.test(text)) {
+    if (!isAdmin(userId, env)) return '只有管理員可以匯入固定王表。';
+    const data = [
+      '魔法師','巴風特','奇岩地監1F王','奇岩地監2F王','奇岩地監3F王','奇岩地監4F王',
+      '暗黑地監4F王（日）','雪壁三王','惡魔','古代兵器復仇者','異界的惡魔','烈焰的死亡騎士','暗黑地監4F王（夜）'
+    ];
+    const targetGroups = isPrivate ? await getAllGroupIds(env) : [groupId];
+    let added = 0, skipped = 0;
+    for (const targetGroupId of targetGroups) {
+      await ensureGroup(targetGroupId, env);
+      for (const name of data) {
+        const exists = await getBoss(targetGroupId, name, env);
+        if (exists) { skipped++; continue; }
+        await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?,'fixed',0,1)").bind(targetGroupId,name).run();
+        added++;
+      }
+    }
+    return isPrivate
+      ? `✅ 已同步匯入所有群組固定王：新增 ${added} 隻，略過已存在的 ${skipped} 隻。`
+      : `✅ 本群固定王匯入完成：新增 ${added} 隻，略過已存在的 ${skipped} 隻。\\n輸入 kb 查看王表。`;
+  }
+
   if (/^(導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
     if (!isAdmin(userId, env)) return '只有管理員可以匯入週期王表。';
     const data = [
@@ -430,6 +452,66 @@ async function getBoss(groupId, name, env) {
   return results.find(b => normalizeBossName(b.name) === canonical) || null;
 }
 
+const FIXED_BOSS_SCHEDULES = {
+  '魔法師': {days:'daily', times:['01:00','03:00','05:00','07:00','09:00','11:00','13:00','15:00','17:00','19:00','21:00','23:00']},
+  '巴風特': {days:'daily', times:['14:00','20:00'], windows:['14:00~14:30','20:00~20:30']},
+  '奇岩地監1F王': {days:'weekdays', times:['00:00','06:00','12:00','18:00']},
+  '奇岩地監2F王': {days:'weekdays', times:['07:00','14:00','21:00']},
+  '奇岩地監3F王': {days:'weekdays', times:['20:15']},
+  '奇岩地監4F王': {days:'weekdays', times:['21:15']},
+  '暗黑地監4F王（日）': {days:[0], times:['18:00']},
+  '雪壁三王': {days:'daily', times:['19:15'], note:'三王同時出現'},
+  '惡魔': {days:'daily', times:['22:00']},
+  '古代兵器復仇者': {days:'daily', times:['22:30']},
+  '異界的惡魔': {days:'daily', times:['23:00']},
+  '烈焰的死亡騎士': {days:'daily', times:['23:30']},
+  '暗黑地監4F王（夜）': {days:'daily', times:['00:00']}
+};
+
+function getFixedBossStatus(name, now, timezone) {
+  const schedule = FIXED_BOSS_SCHEDULES[name];
+  if (!schedule) return {label:'固定時間未設定', nextAt:null};
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone:timezone, year:'numeric', month:'2-digit', day:'2-digit',
+    weekday:'short', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+  }).formatToParts(new Date(now));
+  const current = Object.fromEntries(parts.map(p => [p.type,p.value]));
+  const today = new Date(Date.UTC(Number(current.year), Number(current.month)-1, Number(current.day)));
+  const weekday = today.getUTCDay();
+  const allowedToday = schedule.days === 'daily' ||
+    (schedule.days === 'weekdays' && weekday >= 1 && weekday <= 5) ||
+    (Array.isArray(schedule.days) && schedule.days.includes(weekday));
+  const candidates = [];
+  for (let offset=0; offset<=7; offset++) {
+    const date = new Date(today.getTime() + offset*86400000);
+    const day = date.getUTCDay();
+    const allowed = schedule.days === 'daily' ||
+      (schedule.days === 'weekdays' && day >= 1 && day <= 5) ||
+      (Array.isArray(schedule.days) && schedule.days.includes(day));
+    if (!allowed) continue;
+    const dateText = date.toISOString().slice(0,10);
+    for (const time of schedule.times) {
+      const [hour,minute] = time.split(':').map(Number);
+      const iso = dateText + 'T' + time + ':00';
+      let guess = Date.parse(iso + 'Z');
+      for (let i=0;i<3;i++) {
+        const offsetParts = new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'longOffset'}).formatToParts(new Date(guess));
+        const zone = offsetParts.find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
+        const match = zone.match(/GMT([+-])(\\d{2}):(\\d{2})/);
+        const minutes = match ? (match[1] === '-' ? -1 : 1)*(Number(match[2])*60+Number(match[3])) : 0;
+        guess = Date.parse(iso + 'Z') - minutes*60000;
+      }
+      if (guess >= now) candidates.push({at:guess,time});
+    }
+  }
+  candidates.sort((a,b)=>a.at-b.at);
+  const next = candidates[0];
+  if (!next) return {label:'固定時間未設定',nextAt:null};
+  const dayLabel = new Intl.DateTimeFormat('zh-TW',{timeZone:timezone,weekday:'short'}).format(new Date(next.at));
+  const window = schedule.windows?.find(w=>w.startsWith(next.time));
+  return {label:(dayLabel+' '+(window || next.time)+(schedule.note?'（'+schedule.note+'）':'')),nextAt:next.at};
+}
+
 async function renderTable(groupId, env, timezone) {
   const {results = []} = await env.DB.prepare(
     `SELECT b.*,
@@ -461,7 +543,12 @@ async function renderTable(groupId, env, timezone) {
     let expiredCount = 0;
     let marker = '⚪';
 
-    if (hasKill) {
+    if (boss.kind === 'fixed') {
+      const fixed = getFixedBossStatus(boss.name, now, timezone);
+      respawn = fixed.label;
+      respawnAt = fixed.nextAt;
+      marker = '⏰';
+    } else if (hasKill) {
       const isEnemy = (boss.latest_user_id || '').startsWith('enemy:');
       marker = isEnemy ? '🟣' : '🟢';
       if (boss.kind === 'cycle') {
@@ -492,9 +579,11 @@ async function renderTable(groupId, env, timezone) {
   for (const row of rows) {
     const marker = row.expiredCount > 0 ? '🔴' : row.marker;
     const suffix = row.expiredCount > 0 ? '｜' + row.expiredCount : '';
-    lines.push(row.hasKill
-      ? `${marker} ${row.respawn}｜${row.boss.name}${suffix}`
-      : `⚪ 尚未記錄｜${row.boss.name}`);
+    lines.push(row.boss.kind === 'fixed'
+      ? `⏰ ${row.respawn}｜${row.boss.name}`
+      : row.hasKill
+        ? `${marker} ${row.respawn}｜${row.boss.name}${suffix}`
+        : `⚪ 尚未記錄｜${row.boss.name}`);
   }
   return lines.join('\n');
 }
