@@ -497,7 +497,7 @@ function getFixedBossStatus(name, now, timezone) {
       for (let i=0;i<3;i++) {
         const offsetParts = new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'longOffset'}).formatToParts(new Date(guess));
         const zone = offsetParts.find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
-        const match = zone.match(/GMT([+-])(\\d{2}):(\\d{2})/);
+        const match = zone.match(/GMT([+-])(\d{2}):(\d{2})/);
         const minutes = match ? (match[1] === '-' ? -1 : 1)*(Number(match[2])*60+Number(match[3])) : 0;
         guess = Date.parse(iso + 'Z') - minutes*60000;
       }
