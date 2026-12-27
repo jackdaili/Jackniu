@@ -169,7 +169,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       env.DB.prepare('DELETE FROM kills WHERE group_id=? AND boss_id=?').bind(targetGroupId,testBoss.id),
       env.DB.prepare('DELETE FROM bosses WHERE group_id=? AND id=?').bind(targetGroupId,testBoss.id)
     ]);
-    return '✅ 主王表清理完成。\\n1. 已刪除「魔法師」，保留「魔法師★」。\\n2. 原「魔法師」擊殺紀錄已轉移至「魔法師★」。\\n3. 已刪除「测试王」及其測試擊殺紀錄。\\n4. 另外兩個簽到群組完全沒有修改。\\n請輸入 kb 檢查結果。';
+    return '✅ 主王表清理完成。\n1. 已刪除「魔法師」，保留「魔法師★」。\n2. 原「魔法師」擊殺紀錄已轉移至「魔法師★」。\n3. 已刪除「测试王」及其測試擊殺紀錄。\n4. 另外兩個簽到群組完全沒有修改。\n請輸入 kb 檢查結果。';
   }
 
   if (/^(檢查王表資料|检查王表资料)$/.test(text)) {
@@ -243,7 +243,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     }
     skipped = targetGroups.length * (cycleData.length + fixedData.length) - addedCycle - addedFixed;
     const prefix = '✅ 已同步匯入所有群組';
-    return prefix + '王表完成：新增週期王 ' + addedCycle + ' 隻、固定王 ' + addedFixed + ' 隻；略過已存在 ' + skipped + ' 隻。\\n沒有修改既有王名或擊殺紀錄，也沒有匯入測試王。輸入 kb 查看王表。';
+    return prefix + '王表完成：新增週期王 ' + addedCycle + ' 隻、固定王 ' + addedFixed + ' 隻；略過已存在 ' + skipped + ' 隻。\n沒有修改既有王名或擊殺紀錄，也沒有匯入測試王。輸入 kb 查看王表。';
   }
 
   if (/^(修正王名|更新王名)$/.test(text)) {
