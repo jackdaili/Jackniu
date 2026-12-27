@@ -189,6 +189,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     if (!bossName) return '請輸入 BOSS 名稱。';
     const boss = await getBoss(groupId, bossName, env);
     if (!boss) return '找不到這隻 BOSS：' + bossName;
+    if (boss.kind === 'fixed') return '⚠️「' + boss.name + '」是固定王，不支援擊殺登記。\n此 BOSS 按預設星期及時間刷新，輸入 k 不會改變刷新時間。';
 
     const killedAt = timeText ? parseLocalTime(timeText, timezone) : Date.now();
     if (!killedAt) return '時間格式錯誤，請使用 24 小時制，例如：k 861 1111';
