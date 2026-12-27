@@ -115,12 +115,26 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '管理員：刪除簽到 遊戲名（刪除該遊戲名稱的簽到記錄）',
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
       '查 王名／c 王名：查詢最近一次擊殺及登記人',
-      '顏色說明：🟢 自己方擊殺　🟣 敵方擊殺　🔴 已過期（後方數字為過期次數）　⚪ 尚未記錄',
-      '管理員：導入固定王表（新增固定星期及時間刷新王）',
+      '顏色說明：🟢 自己方擊殺　🟣 敵方擊殺　🔴 已過期（後方數字為過期次數）　⚪ 尚未記錄',\n      '★：隨機出現的週期王。',
+      '管理員：導入固定王表（新增固定星期及時間刷新王）',\n      '管理員：刪除測試王（從所有群組刪除測試用王名及其擊殺紀錄）',
       '管理員：修正王名（更新舊王名，不刪除擊殺紀錄）',
       '管理員：牛牛 重置'
     ].join('\n');
   }
+  if (/^(刪除測試王|删除测试王|清除測試王|清除测试王)$/.test(text)) {
+    if (!isAdmin(userId, env)) return '只有管理員可以刪除測試王。';
+    const targetGroups = [...new Set([...(await getAllGroupIds(env)), groupId])];
+    let removed = 0;
+    for (const targetGroupId of targetGroups) {
+      const boss = await env.DB.prepare("SELECT id FROM bosses WHERE group_id=? AND name IN ('測試王','测试王')").bind(targetGroupId).first();
+      if (!boss) continue;
+      await env.DB.prepare('DELETE FROM kills WHERE group_id=? AND boss_id=?').bind(targetGroupId, boss.id).run();
+      const result = await env.DB.prepare('DELETE FROM bosses WHERE group_id=? AND id=?').bind(targetGroupId, boss.id).run();
+      removed += result.meta?.changes || 0;
+    }
+    return '🗑️ 已從所有群組及目前私聊範圍刪除測試王，共 ' + removed + ' 隻；其他週期王及固定王不受影響。';
+  }
+
   if (/^(導入固定王表|导入固定王表|匯入固定王表)$/.test(text)) {
     if (!isAdmin(userId, env)) return '只有管理員可以匯入固定王表。';
     const data = [
