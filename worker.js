@@ -161,6 +161,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   }
 
   if (/^(導入王表|导入王表|匯入王表|導入固定王表|导入固定王表|匯入固定王表|導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
+    if (!isPrivate) return '⚠️ 導入王表只能在機器人私聊中操作，群組內不能執行。';
     if (!isAdmin(userId, env)) return '只有管理員可以匯入王表。';
 
     // 名稱沿用現有資料庫慣例；匯入只新增缺少的王，不替使用者改名或刪除資料。
@@ -176,7 +177,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '暗黑地監4F王（日）','雪壁三王','惡魔','古代兵器復仇者','異界的惡魔','烈焰的死亡騎士','暗黑地監4F王（夜）'
     ];
 
-    const targetGroups = isPrivate ? await getAllGroupIds(env) : [groupId];
+    const targetGroups = await getAllGroupIds(env);
     const statements = [];
     for (const targetGroupId of targetGroups) {
       // 舊版曾把魔法師★匯入週期王；只修正分類，不改名稱、不刪擊殺紀錄。
@@ -205,7 +206,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       addedFixed += results[base+2]?.meta?.changes || 0;
     }
     skipped = targetGroups.length * (cycleData.length + fixedData.length) - addedCycle - addedFixed;
-    const prefix = isPrivate ? '✅ 已同步匯入所有群組' : '✅ 本群';
+    const prefix = '✅ 已同步匯入所有群組';
     return prefix + '王表完成：新增週期王 ' + addedCycle + ' 隻、固定王 ' + addedFixed + ' 隻；略過已存在 ' + skipped + ' 隻。\\n沒有修改既有王名或擊殺紀錄，也沒有匯入測試王。輸入 kb 查看王表。';
   }
 
