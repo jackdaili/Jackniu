@@ -155,6 +155,8 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     let addedCycle = 0, addedFixed = 0, skipped = 0;
     for (const targetGroupId of targetGroups) {
       await ensureGroup(targetGroupId, env);
+      // 舊版曾把魔法師★匯入週期王；保留資料庫名稱，只修正為固定刷新類型。
+      await env.DB.prepare("UPDATE bosses SET kind='fixed', interval_min=0 WHERE group_id=? AND name='魔法師★' AND enabled=1").bind(targetGroupId).run();
       for (const [name, minutes] of cycleData) {
         const exists = await env.DB.prepare('SELECT id FROM bosses WHERE group_id=? AND name=? AND enabled=1').bind(targetGroupId,name).first();
         if (exists) { skipped++; continue; }
@@ -459,6 +461,7 @@ async function getBoss(groupId, name, env) {
 
 const FIXED_BOSS_SCHEDULES = {
   '魔法師': {days:'daily', times:['01:00','03:00','05:00','07:00','09:00','11:00','13:00','15:00','17:00','19:00','21:00','23:00']},
+  '魔法師★': {days:'daily', times:['01:00','03:00','05:00','07:00','09:00','11:00','13:00','15:00','17:00','19:00','21:00','23:00']},
   '巴風特': {days:'daily', times:['14:00','20:00'], windows:['14:00~14:30','20:00~20:30']},
   '奇岩地監1F王': {days:'weekdays', times:['00:00','06:00','12:00','18:00']},
   '奇岩地監2F王': {days:'weekdays', times:['07:00','14:00','21:00']},
