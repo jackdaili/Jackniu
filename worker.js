@@ -152,24 +152,34 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     ];
 
     const targetGroups = isPrivate ? await getAllGroupIds(env) : [groupId];
-    let addedCycle = 0, addedFixed = 0, skipped = 0;
+    const statements = [];
     for (const targetGroupId of targetGroups) {
-      await ensureGroup(targetGroupId, env);
-      // 舊版曾把魔法師★匯入週期王；保留資料庫名稱，只修正為固定刷新類型。
-      await env.DB.prepare("UPDATE bosses SET kind='fixed', interval_min=0 WHERE group_id=? AND name='魔法師★' AND enabled=1").bind(targetGroupId).run();
-      for (const [name, minutes] of cycleData) {
-        const exists = await env.DB.prepare('SELECT id FROM bosses WHERE group_id=? AND name=? AND enabled=1').bind(targetGroupId,name).first();
-        if (exists) { skipped++; continue; }
-        await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?,'cycle',?,1)").bind(targetGroupId,name,minutes).run();
-        addedCycle++;
-      }
-      for (const name of fixedData) {
-        const exists = await env.DB.prepare('SELECT id FROM bosses WHERE group_id=? AND name=? AND enabled=1').bind(targetGroupId,name).first();
-        if (exists) { skipped++; continue; }
-        await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?,'fixed',0,1)").bind(targetGroupId,name).run();
-        addedFixed++;
-      }
+      // 舊版曾把魔法師★匯入週期王；只修正分類，不改名稱、不刪擊殺紀錄。
+      statements.push(env.DB.prepare("UPDATE bosses SET kind='fixed', interval_min=0 WHERE group_id=? AND name='魔法師★' AND enabled=1").bind(targetGroupId));
+
+      const cycleValues = cycleData.map(() => '(?,?)').join(',');
+      const cycleArgs = cycleData.flatMap(([name, minutes]) => [name, minutes]);
+      statements.push(env.DB.prepare(
+        "INSERT INTO bosses (group_id,name,kind,interval_min,enabled) " +
+        "SELECT ?, v.column1, 'cycle', v.column2, 1 FROM (VALUES " + cycleValues + ") AS v " +
+        "WHERE NOT EXISTS (SELECT 1 FROM bosses b WHERE b.group_id=? AND b.name=v.column1 AND b.enabled=1)"
+      ).bind(targetGroupId, ...cycleArgs, targetGroupId));
+
+      const fixedValues = fixedData.map(() => '(?)').join(',');
+      statements.push(env.DB.prepare(
+        "INSERT INTO bosses (group_id,name,kind,interval_min,enabled) " +
+        "SELECT ?, v.column1, 'fixed', 0, 1 FROM (VALUES " + fixedValues + ") AS v " +
+        "WHERE NOT EXISTS (SELECT 1 FROM bosses b WHERE b.group_id=? AND b.name=v.column1 AND b.enabled=1)"
+      ).bind(targetGroupId, ...fixedData, targetGroupId));
     }
+    const results = statements.length ? await env.DB.batch(statements) : [];
+    let addedCycle = 0, addedFixed = 0, skipped = 0;
+    for (let i=0; i<targetGroups.length; i++) {
+      const base=i*3;
+      addedCycle += results[base+1]?.meta?.changes || 0;
+      addedFixed += results[base+2]?.meta?.changes || 0;
+    }
+    skipped = targetGroups.length * (cycleData.length + fixedData.length) - addedCycle - addedFixed;
     const prefix = isPrivate ? '✅ 已同步匯入所有群組' : '✅ 本群';
     return prefix + '王表完成：新增週期王 ' + addedCycle + ' 隻、固定王 ' + addedFixed + ' 隻；略過已存在 ' + skipped + ' 隻。\\n沒有修改既有王名或擊殺紀錄，也沒有匯入測試王。輸入 kb 查看王表。';
   }
