@@ -539,7 +539,7 @@ const FIXED_BOSS_SCHEDULES = {
   '奇岩地監2F王': {days:'weekdays', times:['07:00','14:00','21:00']},
   '奇岩地監3F王': {days:'weekdays', times:['20:15']},
   '奇岩地監4F王': {days:'weekdays', times:['21:15']},
-  '暗黑地監4F王（日）': {days:[0], times:['18:00']},
+  '暗黑地監4F王（日）': {days:'daily', times:['18:00']},
   '雪壁三王': {days:'daily', times:['19:15'], note:'三王同時出現'},
   '惡魔': {days:'daily', times:['22:00']},
   '古代兵器復仇者': {days:'daily', times:['22:30']},
@@ -574,7 +574,7 @@ function getFixedBossStatus(name, now, displayTimezone) {
       let guess = Date.parse(iso + 'Z');
       for (let i=0;i<3;i++) {
         const zone = new Intl.DateTimeFormat('en-US',{timeZone:TZ,timeZoneName:'longOffset'}).formatToParts(new Date(guess)).find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
-        const match = zone.match(/GMT([+-])(\\d{2}):(\\d{2})/);
+        const match = zone.match(/GMT([+-])(\d{2}):(\d{2})/);
         const minutes = match ? (match[1] === '-' ? -1 : 1)*(Number(match[2])*60+Number(match[3])) : 0;
         guess = Date.parse(iso + 'Z') - minutes*60000;
       }
@@ -589,7 +589,7 @@ function getFixedBossStatus(name, now, displayTimezone) {
   const window = schedule.windows?.find(w=>w.startsWith(next.time));
   let label = fmtTime(next.at, displayTimezone);
   if (window) {
-    const match = window.match(/^(\\d{2}:\\d{2})~(\\d{2}:\\d{2})$/);
+    const match = window.match(/^(\d{2}:\d{2})~(\d{2}:\d{2})$/);
     if (match) {
       const [sh,sm] = match[1].split(':').map(Number);
       const [eh,em] = match[2].split(':').map(Number);
@@ -665,7 +665,7 @@ async function renderTable(groupId, env, timezone) {
     return a.respawnAt - b.respawnAt;
   });
 
-  const lines = ['📜 天堂M BOSS 王表', '🕒 當地時間：' + fmtTime(now, timezone), ''];
+  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmtTime(now, TZ), ''];
   for (const row of rows) {
     const marker = row.expiredCount > 0 ? '🔴' : row.marker;
     const suffix = row.expiredCount > 0 ? '｜' + row.expiredCount : '';
