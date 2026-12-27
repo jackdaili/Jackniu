@@ -116,7 +116,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '王名可使用簡稱，詳情請查看管理員提供的對照表。',
       '查 王名／c 王名：查詢最近一次擊殺及登記人',
       '顏色說明：🟢 自己方擊殺　🟣 敵方擊殺　🔴 已過期（後方數字為過期次數）　⚪ 尚未記錄',\n      '★：隨機出現的週期王。',
-      '管理員：導入固定王表（新增固定星期及時間刷新王）',\n      '管理員：刪除測試王（從所有群組刪除測試用王名及其擊殺紀錄）',
+      '管理員：導入王表（一次匯入週期王及固定王）',\n      '管理員：刪除測試王（從所有群組刪除測試用王名及其擊殺紀錄）',
       '管理員：修正王名（更新舊王名，不刪除擊殺紀錄）',
       '管理員：牛牛 重置'
     ].join('\n');
@@ -135,51 +135,41 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     return '🗑️ 已從所有群組及目前私聊範圍刪除測試王，共 ' + removed + ' 隻；其他週期王及固定王不受影響。';
   }
 
-  if (/^(導入固定王表|导入固定王表|匯入固定王表)$/.test(text)) {
-    if (!isAdmin(userId, env)) return '只有管理員可以匯入固定王表。';
-    const data = [
-      '魔法師','巴風特','奇岩地監1F王','奇岩地監2F王','奇岩地監3F王','奇岩地監4F王',
-      '暗黑地監4F王（日）','雪壁三王','惡魔','古代兵器復仇者','異界的惡魔','烈焰的死亡騎士','暗黑地監4F王（夜）'
-    ];
-    const targetGroups = isPrivate ? await getAllGroupIds(env) : [groupId];
-    let added = 0, skipped = 0;
-    for (const targetGroupId of targetGroups) {
-      await ensureGroup(targetGroupId, env);
-      for (const name of data) {
-        const exists = await getBoss(targetGroupId, name, env);
-        if (exists) { skipped++; continue; }
-        await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?,'fixed',0,1)").bind(targetGroupId,name).run();
-        added++;
-      }
-    }
-    return isPrivate
-      ? `✅ 已同步匯入所有群組固定王：新增 ${added} 隻，略過已存在的 ${skipped} 隻。`
-      : `✅ 本群固定王匯入完成：新增 ${added} 隻，略過已存在的 ${skipped} 隻。\\n輸入 kb 查看王表。`;
-  }
+  if (/^(導入王表|导入王表|匯入王表|導入固定王表|导入固定王表|匯入固定王表|導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
+    if (!isAdmin(userId, env)) return '只有管理員可以匯入王表。';
 
-  if (/^(導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
-    if (!isAdmin(userId, env)) return '只有管理員可以匯入週期王表。';
-    const data = [
-      ['伊弗利特★',120],['861左飛龍',120],['862右飛龍',120],['綠王★',120],['紅王★',120],['四色',120],['魔法師★',120],['巨型蠕蟲',120],
+    // 名稱沿用現有資料庫慣例；匯入只新增缺少的王，不替使用者改名或刪除資料。
+    const cycleData = [
+      ['伊弗利特★',120],['861左飛龍',120],['862右飛龍',120],['綠王★',120],['紅王★',120],['四色',120],['巨型蠕蟲',120],
       ['大黑長者',180],['83飛龍',180],['85飛龍',180],['強盜頭目',180],['曼波兔王',180],['賽尼斯',180],['樹精',180],['巨大鱷魚',180],['大腳瑪幽★',180],
       ['變形怪首領★',210],['大螞蟻★',210],['死亡騎士',240],['奈克諾斯★',240],['蜘蛛',240],
       ['巨大飛龍★',360],['惡魔監視者',360],['大將軍★',360],['烏勒庫斯★',360],
       ['卡司特王★',450],['不死鳥★',480],['力卡溫★',480],['古代巨人★',510],['克特★',600]
     ];
+    const fixedData = [
+      '魔法師','巴風特','奇岩地監1F王','奇岩地監2F王','奇岩地監3F王','奇岩地監4F王',
+      '暗黑地監4F王（日）','雪壁三王','惡魔','古代兵器復仇者','異界的惡魔','烈焰的死亡騎士','暗黑地監4F王（夜）'
+    ];
+
     const targetGroups = isPrivate ? await getAllGroupIds(env) : [groupId];
-    let added = 0, skipped = 0;
+    let addedCycle = 0, addedFixed = 0, skipped = 0;
     for (const targetGroupId of targetGroups) {
       await ensureGroup(targetGroupId, env);
-      for (const [name, minutes] of data) {
-        const exists = await getBoss(targetGroupId, name, env);
+      for (const [name, minutes] of cycleData) {
+        const exists = await env.DB.prepare('SELECT id FROM bosses WHERE group_id=? AND name=? AND enabled=1').bind(targetGroupId,name).first();
         if (exists) { skipped++; continue; }
         await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?,'cycle',?,1)").bind(targetGroupId,name,minutes).run();
-        added++;
+        addedCycle++;
+      }
+      for (const name of fixedData) {
+        const exists = await env.DB.prepare('SELECT id FROM bosses WHERE group_id=? AND name=? AND enabled=1').bind(targetGroupId,name).first();
+        if (exists) { skipped++; continue; }
+        await env.DB.prepare("INSERT INTO bosses (group_id,name,kind,interval_min,enabled) VALUES (?,?,'fixed',0,1)").bind(targetGroupId,name).run();
+        addedFixed++;
       }
     }
-    return isPrivate
-      ? `✅ 已同步匯入所有群組及私聊：新增 ${added} 隻，略過已存在的 ${skipped} 隻。`
-      : `✅ 本群週期王表匯入完成：新增 ${added} 隻，略過已存在的 ${skipped} 隻。\n輸入 kb 查看全部王表。`;
+    const prefix = isPrivate ? '✅ 已同步匯入所有群組' : '✅ 本群';
+    return prefix + '王表完成：新增週期王 ' + addedCycle + ' 隻、固定王 ' + addedFixed + ' 隻；略過已存在 ' + skipped + ' 隻。\\n沒有修改既有王名或擊殺紀錄，也沒有匯入測試王。輸入 kb 查看王表。';
   }
 
   if (/^(修正王名|更新王名)$/.test(text)) {
