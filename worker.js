@@ -139,18 +139,8 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   if (/^(修正王表資料|修正王表资料)$/.test(text)) {
     if (!isPrivate || !isAdmin(userId, env)) return '只有管理員可以在機器人私聊中執行王表修正。';
 
-    // 只定位目前含測試王、且同時有魔法師與魔法師★的主王表群組。
-    const {results = []} = await env.DB.prepare(
-      "SELECT group_id FROM bosses WHERE enabled=1 AND (group_id LIKE 'C%' OR group_id LIKE 'R%') GROUP BY group_id " +
-      "HAVING COUNT(*)=45 " +
-      "AND SUM(CASE WHEN kind='cycle' THEN 1 ELSE 0 END)=31 " +
-      "AND SUM(CASE WHEN kind='fixed' THEN 1 ELSE 0 END)=14 " +
-      "AND SUM(CASE WHEN name='测试王' THEN 1 ELSE 0 END)=1 " +
-      "AND SUM(CASE WHEN name IN ('魔法師','魔法師★') THEN 1 ELSE 0 END)=2"
-    ).all();
-    if (results.length !== 1) return '停止修正：找到 ' + results.length + ' 個符合條件的王表群組：' + (results.length ? results.map((r,i)=>(i+1)+'. '+r.group_id).join('；') : '無') + '。資料未修改。請先執行「檢查王表資料」確認群組。';
-
-    const targetGroupId = results[0].group_id;
+    // 主王表群組已由管理員確認；固定定位，避免把私人帳號或簽到群組當成目標。
+    const targetGroupId = 'C710aab2f274073bd0d5755db97958c44';
     const plainMage = await env.DB.prepare(
       "SELECT id FROM bosses WHERE group_id=? AND name='魔法師' AND enabled=1"
     ).bind(targetGroupId).first();
@@ -158,18 +148,27 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       "SELECT id FROM bosses WHERE group_id=? AND name='魔法師★' AND enabled=1"
     ).bind(targetGroupId).first();
     const testBoss = await env.DB.prepare(
-      "SELECT id FROM bosses WHERE group_id=? AND name='测试王' AND enabled=1"
+      "SELECT id FROM bosses WHERE group_id=? AND name IN ('测试王','測試王') AND enabled=1"
     ).bind(targetGroupId).first();
-    if (!plainMage || !markedMage || !testBoss) return '停止修正：缺少預期的 BOSS 記錄，資料未修改。';
 
-    await env.DB.batch([
-      env.DB.prepare('UPDATE kills SET boss_id=? WHERE group_id=? AND boss_id=?').bind(markedMage.id,targetGroupId,plainMage.id),
-      env.DB.prepare('DELETE FROM bosses WHERE group_id=? AND id=?').bind(targetGroupId,plainMage.id),
-      env.DB.prepare("UPDATE bosses SET kind='fixed', interval_min=0 WHERE group_id=? AND id=?").bind(targetGroupId,markedMage.id),
-      env.DB.prepare('DELETE FROM kills WHERE group_id=? AND boss_id=?').bind(targetGroupId,testBoss.id),
-      env.DB.prepare('DELETE FROM bosses WHERE group_id=? AND id=?').bind(targetGroupId,testBoss.id)
-    ]);
-    return '✅ 主王表清理完成。\n1. 已刪除「魔法師」，保留「魔法師★」。\n2. 原「魔法師」擊殺紀錄已轉移至「魔法師★」。\n3. 已刪除「测试王」及其測試擊殺紀錄。\n4. 另外兩個簽到群組完全沒有修改。\n請輸入 kb 檢查結果。';
+    // 已清理過就回報完成，不再要求原始記錄存在，也不重複操作。
+    if (!plainMage && !testBoss && markedMage) {
+      return '✅ 主王表已經是清理後狀態，無需再次修改。\n「魔法師」及「测试王」不存在，「魔法師★」仍然保留。';
+    }
+    if (!markedMage) return '停止修正：主王表找不到「魔法師★」，資料未修改。';
+
+    const statements = [];
+    if (plainMage) {
+      statements.push(env.DB.prepare('UPDATE kills SET boss_id=? WHERE group_id=? AND boss_id=?').bind(markedMage.id,targetGroupId,plainMage.id));
+      statements.push(env.DB.prepare('DELETE FROM bosses WHERE group_id=? AND id=?').bind(targetGroupId,plainMage.id));
+    }
+    statements.push(env.DB.prepare("UPDATE bosses SET kind='fixed', interval_min=0 WHERE group_id=? AND id=?").bind(targetGroupId,markedMage.id));
+    if (testBoss) {
+      statements.push(env.DB.prepare('DELETE FROM kills WHERE group_id=? AND boss_id=?').bind(targetGroupId,testBoss.id));
+      statements.push(env.DB.prepare('DELETE FROM bosses WHERE group_id=? AND id=?').bind(targetGroupId,testBoss.id));
+    }
+    await env.DB.batch(statements);
+    return '✅ 主王表清理完成。\n1. 已刪除「魔法師」，保留「魔法師★」。\n2. 原「魔法師」擊殺紀錄已轉移至「魔法師★」（如有）。\n3. 已刪除「测试王」及其測試擊殺紀錄（如有）。\n4. 另外兩個簽到群組完全沒有修改。\n請輸入 kb 檢查結果。';
   }
 
   if (/^(檢查王表資料|检查王表资料)$/.test(text)) {
