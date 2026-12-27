@@ -623,8 +623,9 @@ async function renderTable(groupId, env, timezone) {
     let marker = '⚪';
 
     if (boss.kind === 'fixed') {
-      const fixed = getFixedBossStatus(boss.name, now, timezone);
-      respawn = fixed.label;
+      // 固定王排程一律使用台北時間；週期王與擊殺登記仍使用使用者綁定時區。
+      const fixed = getFixedBossStatus(boss.name, now, TZ);
+      respawn = fixed.nextAt ? '台北 ' + fixed.label : fixed.label;
       respawnAt = fixed.nextAt;
       marker = '⏰';
     } else if (hasKill) {
