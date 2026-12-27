@@ -587,9 +587,8 @@ function getFixedBossStatus(name, now, timezone) {
   candidates.sort((a,b)=>a.at-b.at);
   const next = candidates[0];
   if (!next) return {label:'固定時間未設定',nextAt:null};
-  const dayLabel = new Intl.DateTimeFormat('zh-TW',{timeZone:timezone,weekday:'short'}).format(new Date(next.at));
   const window = schedule.windows?.find(w=>w.startsWith(next.time));
-  return {label:(dayLabel+' '+(window || next.time)+(schedule.note?'（'+schedule.note+'）':'')),nextAt:next.at};
+  return {label:(window || next.time)+(schedule.note?'（'+schedule.note+'）':''),nextAt:next.at};
 }
 
 async function renderTable(groupId, env, timezone) {
