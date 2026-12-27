@@ -164,11 +164,12 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
 
     await env.DB.batch([
       env.DB.prepare('UPDATE kills SET boss_id=? WHERE group_id=? AND boss_id=?').bind(markedMage.id,targetGroupId,plainMage.id),
-      env.DB.prepare("UPDATE bosses SET enabled=0 WHERE group_id=? AND id=?").bind(targetGroupId,plainMage.id),
+      env.DB.prepare('DELETE FROM bosses WHERE group_id=? AND id=?').bind(targetGroupId,plainMage.id),
       env.DB.prepare("UPDATE bosses SET kind='fixed', interval_min=0 WHERE group_id=? AND id=?").bind(targetGroupId,markedMage.id),
-      env.DB.prepare("UPDATE bosses SET enabled=0 WHERE group_id=? AND id=?").bind(targetGroupId,testBoss.id)
+      env.DB.prepare('DELETE FROM kills WHERE group_id=? AND boss_id=?').bind(targetGroupId,testBoss.id),
+      env.DB.prepare('DELETE FROM bosses WHERE group_id=? AND id=?').bind(targetGroupId,testBoss.id)
     ]);
-    return '✅ 主王表修正完成。\n1. 保留「魔法師★」並設定為固定王。\n2. 將「魔法師」的擊殺紀錄轉移至「魔法師★」，再停用重複項。\n3. 停用「测试王」，不刪除其資料。\n4. 另外兩個簽到群組完全沒有修改。\n請輸入 kb 檢查結果。';
+    return '✅ 主王表清理完成。\\n1. 已刪除「魔法師」，保留「魔法師★」。\\n2. 原「魔法師」擊殺紀錄已轉移至「魔法師★」。\\n3. 已刪除「测试王」及其測試擊殺紀錄。\\n4. 另外兩個簽到群組完全沒有修改。\\n請輸入 kb 檢查結果。';
   }
 
   if (/^(檢查王表資料|检查王表资料)$/.test(text)) {
