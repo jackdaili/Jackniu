@@ -775,6 +775,9 @@ async function sendDueReminders(env) {
   // 暫時保留排程入口；此版本先驗證王表與擊殺紀錄功能。
 }
 
-async function reply(token, message, env) {
-  await fetch('https://api.line.me/v2/bot/message/reply',{method:'POST',headers:{'content-type':'application/json','authorization':`Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`},body:JSON.stringify({replyToken:token,messages:[{type:'text',text:message.slice(0,4900)}]})});
+export async function reply(token, message, env) {
+  // P0 guard: normalize literal backslash-n sequences before LINE JSON serialization.
+  // JSON.stringify escapes real line feeds on the wire; LINE decodes them back to real line breaks.
+  const lineText = String(message).replace(/\\n/g, '\n').slice(0, 4900);
+  await fetch('https://api.line.me/v2/bot/message/reply',{method:'POST',headers:{'content-type':'application/json','authorization':`Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`},body:JSON.stringify({replyToken:token,messages:[{type:'text',text:lineText}]})});
 }
