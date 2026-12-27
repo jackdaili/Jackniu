@@ -40,7 +40,8 @@ async function handleEvent(event, env) {
   if (!groupId) return;
   let answer;
   try {
-    await ensureGroup(groupId, env);
+    // 只把真正的群組／聊天室寫入 groups；私人 userId 不得混入群組清單。
+    if (source.type === 'group' || source.type === 'room') await ensureGroup(groupId, env);
     answer = await command(text, groupId, userId, isPrivate, env, source.type);
   }
   catch (e) { answer = '操作失敗：' + (e.message || '未知錯誤'); }
@@ -133,6 +134,30 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       removed += result.meta?.changes || 0;
     }
     return '🗑️ 已從所有群組及目前私聊範圍刪除測試王，共 ' + removed + ' 隻；其他週期王及固定王不受影響。';
+  }
+
+  if (/^(檢查王表資料|检查王表资料)$/.test(text)) {
+    if (!isAdmin(userId, env) || !isPrivate) return '請由管理員在機器人私聊中執行此檢查。';
+    const {results = []} = await env.DB.prepare(
+      "SELECT g.group_id, COUNT(b.id) AS total, " +
+      "SUM(CASE WHEN b.kind='cycle' THEN 1 ELSE 0 END) AS cycle_count, " +
+      "SUM(CASE WHEN b.kind='fixed' THEN 1 ELSE 0 END) AS fixed_count, " +
+      "SUM(CASE WHEN b.name IN ('測試王','测试王') THEN 1 ELSE 0 END) AS test_count, " +
+      "SUM(CASE WHEN b.name IN ('魔法師','魔法師★') THEN 1 ELSE 0 END) AS mage_count " +
+      "FROM groups g LEFT JOIN bosses b ON b.group_id=g.group_id AND b.enabled=1 " +
+      "WHERE g.group_id LIKE 'C%' OR g.group_id LIKE 'R%' " +
+      "GROUP BY g.group_id ORDER BY g.group_id"
+    ).all();
+    const lines = ['🔎 王表資料檢查（唯讀，不會修改資料）', '資料庫登記的群組／聊天室數：' + results.length];
+    for (let i=0; i<results.length; i++) {
+      const r = results[i];
+      const kind = String(r.group_id || '').startsWith('C') ? 'LINE群組' : 'LINE聊天室';
+      lines.push((i+1) + '. ' + kind + '｜啟用王 ' + (r.total || 0) +
+        '（週期 ' + (r.cycle_count || 0) + '、固定 ' + (r.fixed_count || 0) +
+        '）｜測試王 ' + (r.test_count || 0) + '｜魔法師 ' + (r.mage_count || 0));
+    }
+    lines.push('私人帳號 ID 不會列入匯入目標。');
+    return lines.join('\\n');
   }
 
   if (/^(導入王表|导入王表|匯入王表|導入固定王表|导入固定王表|匯入固定王表|導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
@@ -396,7 +421,8 @@ async function deleteCheckin(groupId, gameName, env) {
 }
 
 async function getAllGroupIds(env) {
-  const { results = [] } = await env.DB.prepare('SELECT group_id FROM groups').all();
+  // LINE 群組 ID 以 C 開頭，聊天室 ID 以 R 開頭；U 開頭的是私人帳號。
+  const { results = [] } = await env.DB.prepare(\"SELECT group_id FROM groups WHERE group_id LIKE 'C%' OR group_id LIKE 'R%'\").all();
   return [...new Set(results.map(row => row.group_id).filter(Boolean))];
 }
 
