@@ -71,7 +71,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   const timezoneMatch = text.match(/^綁定時區\s+(.+)$/);
   if (timezoneMatch) return bindTimezone(userId, timezoneMatch[1].trim(), env);
   if (/^我的時區$/.test(text)) return showTimezone(userId, env);
-  const timezone = await getUserTimezone(userId, env);
+  const timezone = TZ;
   if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env, timezone);
 
   const lookupMatch = text.match(/^(?:查|c)\s+(.+)$/i);
@@ -291,7 +291,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     if (!boss) return '找不到這隻 BOSS：' + bossName;
     if (boss.kind === 'fixed') return '⚠️「' + boss.name + '」是固定王，不支援擊殺登記。\n此 BOSS 按預設星期及時間刷新，輸入 k 不會改變刷新時間。';
 
-    const killedAt = timeText ? parseLocalTime(timeText, timezone) : Date.now();
+    const killedAt = timeText ? parseLocalTime(timeText, TZ) : Date.now();
     if (!killedAt) return '時間格式錯誤，請使用 24 小時制，例如：k 861 1111';
     if (killedAt > Date.now()) return '擊殺時間不能晚於當前時間。';
 
@@ -634,7 +634,7 @@ async function renderTable(groupId, env, timezone) {
 
     if (boss.kind === 'fixed') {
       // 固定王的排程規則以台北時間判斷，但顯示時轉換成使用者綁定時區。
-      const fixed = getFixedBossStatus(boss.name, now, timezone);
+      const fixed = getFixedBossStatus(boss.name, now, TZ);
       respawn = fixed.label;
       respawnAt = fixed.nextAt;
       marker = '⏰';
