@@ -1,0 +1,63 @@
+# LINE 天堂M BOSS Bot — Project Handoff
+Last updated: 2026-12-28
+
+## Working rules
+- Private chat with the bot: the owner is the highest-level administrator. All commands, including destructive/admin commands, execute directly without a second confirmation. Group-chat permissions remain separately restricted.
+- All displayed and parsed boss times use Asia/Taipei, 24-hour format, regardless of the user's location.
+- P0 regression requirement: LINE reply messages must contain real line breaks; users must never see literal `\\n`. Every worker.js change must scan all reply strings, run automated tests, and verify the actual GitHub file after commit. Never report a planned or attempted edit as completed.
+- Preserve existing behavior and data unless the user explicitly asks for a change. Do not touch check-in groups when editing the main boss table.
+- Do not ask the user to resend historical boss data before searching chat history and project files. Existing worker.js data is not necessarily the user's authoritative original data.
+
+## Repository and deployment
+- GitHub: `jackdaili/Jackniu`, branch `main`, primary file `worker.js`.
+- Cloudflare Worker: `jackniu`; D1 binding: `DB`; database: `line-boss-db`.
+- Webhook: https://jackniu.1909606.workers.dev/webhook
+- Health endpoint: https://jackniu.1909606.workers.dev/health
+- A GitHub commit does not prove Cloudflare deployment. Confirm deployment separately.
+
+## Confirmed group IDs and data scope
+- Main BOSS table group: `C710aab2f274073bd0d5755db97958c44`.
+- Two other groups are check-in groups and must not be modified by main-table cleanup.
+- IDs beginning with `U` are private user IDs, not LINE groups. Do not treat them as group-table targets.
+
+## Boss cleanup requested
+- Delete plain `魔法師`; retain `魔法師★`.
+- Transfer kill records from plain `魔法師` to `魔法師★` before deleting the plain boss.
+- Delete `测试王` and its test kill records.
+- Do not modify the two check-in groups.
+- Latest worker.js commit: `044a9d4d810f5e9b8e36c9e1388b5c4b747182d8` — repair command targets the confirmed main group and is idempotent. If already cleaned, it reports that no further change is needed.
+- This commit's Cloudflare deployment status has not been confirmed.
+
+## Recent commits
+- `044a9d4d`: make boss-table cleanup idempotent and target confirmed main group.
+- `9962ed1`: exclude private U-prefixed IDs from group target search.
+- `3073ad6`: show candidate group IDs in ambiguous-target diagnostic.
+- `b416e0b`: cleanup logic for mage/test boss.
+- `1016921`: timezone regex/label correction.
+- Note: an earlier assistant claimed a newline-fix commit `c35981b`, but that claim was not verified and must not be relied on.
+
+## Known schedule information — NOT fully verified
+Some periodic boss intervals previously mentioned:
+- 2h: 伊弗利特★、861左飛龍、862右飛龍、綠王★、紅王★、四色、巨型蠕蟲（海底）。
+- 3h: 大黑長者、83飛龍、85飛龍、強盜頭目、曼波兔王、賽尼斯的分身、樹精、巨大鱷魚、大腳瑪幽★。
+- 3.5h: 變形怪首領★、巨大守護螞蟻★。
+- 4h: 死亡騎士、奈克諾斯★、蜘蛛。
+- 6h: 巨大飛龍★、惡魔監視者、暗黑大將軍貝里斯★、烏勒庫斯★。
+- 7.5h: 卡司特王★。
+- 8h: 不死鳥★、力卡溫★。
+Some fixed times currently present in code have not all been verified against the user's original data. Examples include 雪壁三王 daily 19:15 (user explicitly corrected this), 魔法師★ daily odd hours 01:00–23:00, and other schedules for 巴風特 / 奇岩地監 / 暗黑地監 / 惡魔 / 古代兵器復仇者 / 異界的惡魔 / 烈焰的死亡騎士. Do not treat current code as the authoritative source where original data is absent.
+
+## Required engineering improvements
+- Create/maintain `BOSS_MASTER_DATA` as the authoritative boss source, `PROJECT_RULES.md`, `CHANGELOG.md`, `BUGS.md`, test files, and GitHub Actions.
+- P0: automated tests for newline correctness across all LINE reply strings.
+- Add regression tests for destructive data operations and ensure only the intended main group is affected.
+- Add tests for Taipei timezone conversion and fixed/periodic boss scheduling.
+- After edits, fetch the committed GitHub file and verify the exact change. Report commit SHA and clearly distinguish GitHub commit from Cloudflare deployment.
+
+## Handoff checklist for a new conversation
+1. Read this file and fetch current `worker.js` from `main`.
+2. Confirm current GitHub commit and Cloudflare deployment separately.
+3. Inspect D1 state using the bot's read-only diagnostic command `檢查王表資料` if needed.
+4. Do not repeat already completed cleanup.
+5. Recover original boss data from previous conversation/history before asking the user to resend it.
+6. Build P0 newline tests and GitHub Actions before further unrelated refactoring.
