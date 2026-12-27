@@ -548,20 +548,19 @@ const FIXED_BOSS_SCHEDULES = {
   '暗黑地監4F王（夜）': {days:'daily', times:['00:00']}
 };
 
-function getFixedBossStatus(name, now, timezone) {
+function getFixedBossStatus(name, now, displayTimezone) {
   const schedule = FIXED_BOSS_SCHEDULES[name];
   if (!schedule) return {label:'固定時間未設定', nextAt:null};
+
+  // 固定王的星期與刷新時刻永遠依台北時間（TZ）判斷。
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone:timezone, year:'numeric', month:'2-digit', day:'2-digit',
+    timeZone:TZ, year:'numeric', month:'2-digit', day:'2-digit',
     weekday:'short', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
   }).formatToParts(new Date(now));
   const current = Object.fromEntries(parts.map(p => [p.type,p.value]));
   const today = new Date(Date.UTC(Number(current.year), Number(current.month)-1, Number(current.day)));
-  const weekday = today.getUTCDay();
-  const allowedToday = schedule.days === 'daily' ||
-    (schedule.days === 'weekdays' && weekday >= 1 && weekday <= 5) ||
-    (Array.isArray(schedule.days) && schedule.days.includes(weekday));
   const candidates = [];
+
   for (let offset=0; offset<=7; offset++) {
     const date = new Date(today.getTime() + offset*86400000);
     const day = date.getUTCDay();
@@ -571,24 +570,35 @@ function getFixedBossStatus(name, now, timezone) {
     if (!allowed) continue;
     const dateText = date.toISOString().slice(0,10);
     for (const time of schedule.times) {
-      const [hour,minute] = time.split(':').map(Number);
       const iso = dateText + 'T' + time + ':00';
       let guess = Date.parse(iso + 'Z');
       for (let i=0;i<3;i++) {
-        const offsetParts = new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'longOffset'}).formatToParts(new Date(guess));
-        const zone = offsetParts.find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
-        const match = zone.match(/GMT([+-])(\d{2}):(\d{2})/);
+        const zone = new Intl.DateTimeFormat('en-US',{timeZone:TZ,timeZoneName:'longOffset'}).formatToParts(new Date(guess)).find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
+        const match = zone.match(/GMT([+-])(\\d{2}):(\\d{2})/);
         const minutes = match ? (match[1] === '-' ? -1 : 1)*(Number(match[2])*60+Number(match[3])) : 0;
         guess = Date.parse(iso + 'Z') - minutes*60000;
       }
       if (guess >= now) candidates.push({at:guess,time});
     }
   }
+
   candidates.sort((a,b)=>a.at-b.at);
   const next = candidates[0];
   if (!next) return {label:'固定時間未設定',nextAt:null};
+
   const window = schedule.windows?.find(w=>w.startsWith(next.time));
-  return {label:(window || next.time)+(schedule.note?'（'+schedule.note+'）':''),nextAt:next.at};
+  let label = fmtTime(next.at, displayTimezone);
+  if (window) {
+    const match = window.match(/^(\\d{2}:\\d{2})~(\\d{2}:\\d{2})$/);
+    if (match) {
+      const [sh,sm] = match[1].split(':').map(Number);
+      const [eh,em] = match[2].split(':').map(Number);
+      const duration = (eh*60+em)-(sh*60+sm);
+      label += '~' + fmtTime(next.at + duration*60000, displayTimezone);
+    }
+  }
+  if (schedule.note) label += '（' + schedule.note + '）';
+  return {label,nextAt:next.at};
 }
 
 async function renderTable(groupId, env, timezone) {
@@ -623,9 +633,9 @@ async function renderTable(groupId, env, timezone) {
     let marker = '⚪';
 
     if (boss.kind === 'fixed') {
-      // 固定王排程一律使用台北時間；週期王與擊殺登記仍使用使用者綁定時區。
-      const fixed = getFixedBossStatus(boss.name, now, TZ);
-      respawn = fixed.nextAt ? '台北 ' + fixed.label : fixed.label;
+      // 固定王的排程規則以台北時間判斷，但顯示時轉換成使用者綁定時區。
+      const fixed = getFixedBossStatus(boss.name, now, timezone);
+      respawn = fixed.label;
       respawnAt = fixed.nextAt;
       marker = '⏰';
     } else if (hasKill) {
