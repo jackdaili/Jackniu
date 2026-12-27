@@ -141,7 +141,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
 
     // 只定位目前含測試王、且同時有魔法師與魔法師★的主王表群組。
     const {results = []} = await env.DB.prepare(
-      "SELECT group_id FROM bosses WHERE enabled=1 GROUP BY group_id " +
+      "SELECT group_id FROM bosses WHERE enabled=1 AND (group_id LIKE 'C%' OR group_id LIKE 'R%') GROUP BY group_id " +
       "HAVING COUNT(*)=45 " +
       "AND SUM(CASE WHEN kind='cycle' THEN 1 ELSE 0 END)=31 " +
       "AND SUM(CASE WHEN kind='fixed' THEN 1 ELSE 0 END)=14 " +
