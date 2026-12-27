@@ -136,6 +136,41 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     return '🗑️ 已從所有群組及目前私聊範圍刪除測試王，共 ' + removed + ' 隻；其他週期王及固定王不受影響。';
   }
 
+  if (/^(修正王表資料|修正王表资料)$/.test(text)) {
+    if (!isPrivate || !isAdmin(userId, env)) return '只有管理員可以在機器人私聊中執行王表修正。';
+
+    // 只定位目前含測試王、且同時有魔法師與魔法師★的主王表群組。
+    const {results = []} = await env.DB.prepare(
+      "SELECT group_id FROM bosses WHERE enabled=1 GROUP BY group_id " +
+      "HAVING COUNT(*)=45 " +
+      "AND SUM(CASE WHEN kind='cycle' THEN 1 ELSE 0 END)=31 " +
+      "AND SUM(CASE WHEN kind='fixed' THEN 1 ELSE 0 END)=14 " +
+      "AND SUM(CASE WHEN name='测试王' THEN 1 ELSE 0 END)=1 " +
+      "AND SUM(CASE WHEN name IN ('魔法師','魔法師★') THEN 1 ELSE 0 END)=2"
+    ).all();
+    if (results.length !== 1) return '停止修正：找到了 ' + results.length + ' 個符合條件的王表群組，無法唯一確認目標。資料未修改。';
+
+    const targetGroupId = results[0].group_id;
+    const plainMage = await env.DB.prepare(
+      "SELECT id FROM bosses WHERE group_id=? AND name='魔法師' AND enabled=1"
+    ).bind(targetGroupId).first();
+    const markedMage = await env.DB.prepare(
+      "SELECT id FROM bosses WHERE group_id=? AND name='魔法師★' AND enabled=1"
+    ).bind(targetGroupId).first();
+    const testBoss = await env.DB.prepare(
+      "SELECT id FROM bosses WHERE group_id=? AND name='测试王' AND enabled=1"
+    ).bind(targetGroupId).first();
+    if (!plainMage || !markedMage || !testBoss) return '停止修正：缺少預期的 BOSS 記錄，資料未修改。';
+
+    await env.DB.batch([
+      env.DB.prepare('UPDATE kills SET boss_id=? WHERE group_id=? AND boss_id=?').bind(markedMage.id,targetGroupId,plainMage.id),
+      env.DB.prepare("UPDATE bosses SET enabled=0 WHERE group_id=? AND id=?").bind(targetGroupId,plainMage.id),
+      env.DB.prepare("UPDATE bosses SET kind='fixed', interval_min=0 WHERE group_id=? AND id=?").bind(targetGroupId,markedMage.id),
+      env.DB.prepare("UPDATE bosses SET enabled=0 WHERE group_id=? AND id=?").bind(targetGroupId,testBoss.id)
+    ]);
+    return '✅ 主王表修正完成。\n1. 保留「魔法師★」並設定為固定王。\n2. 將「魔法師」的擊殺紀錄轉移至「魔法師★」，再停用重複項。\n3. 停用「测试王」，不刪除其資料。\n4. 另外兩個簽到群組完全沒有修改。\n請輸入 kb 檢查結果。';
+  }
+
   if (/^(檢查王表資料|检查王表资料)$/.test(text)) {
     if (!isAdmin(userId, env) || !isPrivate) return '請由管理員在機器人私聊中執行此檢查。';
     const {results = []} = await env.DB.prepare(
