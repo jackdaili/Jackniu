@@ -1,0 +1,8 @@
+{
+  "name": "jackniu-line-boss-bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
