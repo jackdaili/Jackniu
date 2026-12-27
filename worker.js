@@ -148,7 +148,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       "AND SUM(CASE WHEN name='测试王' THEN 1 ELSE 0 END)=1 " +
       "AND SUM(CASE WHEN name IN ('魔法師','魔法師★') THEN 1 ELSE 0 END)=2"
     ).all();
-    if (results.length !== 1) return '停止修正：找到了 ' + results.length + ' 個符合條件的王表群組，無法唯一確認目標。資料未修改。';
+    if (results.length !== 1) return '停止修正：找到 ' + results.length + ' 個符合條件的王表群組：' + (results.length ? results.map((r,i)=>(i+1)+'. '+r.group_id).join('；') : '無') + '。資料未修改。請先執行「檢查王表資料」確認群組。';
 
     const targetGroupId = results[0].group_id;
     const plainMage = await env.DB.prepare(
@@ -188,7 +188,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     for (let i=0; i<results.length; i++) {
       const r = results[i];
       const kind = String(r.group_id || '').startsWith('C') ? 'LINE群組' : 'LINE聊天室';
-      lines.push((i+1) + '. ' + kind + '｜啟用王 ' + (r.total || 0) +
+      lines.push((i+1) + '. ' + kind + '（' + r.group_id + '）｜啟用王 ' + (r.total || 0) +
         '（週期 ' + (r.cycle_count || 0) + '、固定 ' + (r.fixed_count || 0) +
         '）｜測試王 ' + (r.test_count || 0) + '｜魔法師 ' + (r.mage_count || 0));
     }
