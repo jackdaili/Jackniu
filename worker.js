@@ -157,7 +157,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
         '）｜測試王 ' + (r.test_count || 0) + '｜魔法師 ' + (r.mage_count || 0));
     }
     lines.push('私人帳號 ID 不會列入匯入目標。');
-    return lines.join('\\n');
+    return lines.join('\n');
   }
 
   if (/^(導入王表|导入王表|匯入王表|導入固定王表|导入固定王表|匯入固定王表|導入週期王表|导入周期王表|匯入週期王表)$/.test(text)) {
@@ -422,7 +422,7 @@ async function deleteCheckin(groupId, gameName, env) {
 
 async function getAllGroupIds(env) {
   // LINE 群組 ID 以 C 開頭，聊天室 ID 以 R 開頭；U 開頭的是私人帳號。
-  const { results = [] } = await env.DB.prepare(\"SELECT group_id FROM groups WHERE group_id LIKE 'C%' OR group_id LIKE 'R%'\").all();
+  const { results = [] } = await env.DB.prepare('SELECT group_id FROM groups WHERE group_id LIKE \'C%\' OR group_id LIKE \'R%\'').all();
   return [...new Set(results.map(row => row.group_id).filter(Boolean))];
 }
 
