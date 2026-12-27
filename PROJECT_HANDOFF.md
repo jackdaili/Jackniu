@@ -47,6 +47,14 @@ Some periodic boss intervals previously mentioned:
 - 8h: 不死鳥★、力卡溫★。
 Some fixed times currently present in code have not all been verified against the user's original data. Examples include 雪壁三王 daily 19:15 (user explicitly corrected this), 魔法師★ daily odd hours 01:00–23:00, and other schedules for 巴風特 / 奇岩地監 / 暗黑地監 / 惡魔 / 古代兵器復仇者 / 異界的惡魔 / 烈焰的死亡騎士. Do not treat current code as the authoritative source where original data is absent.
 
+## P0 newline regression work (2026-12-28)
+- `worker.js` reply transport normalizes literal backslash-n sequences to real line feeds before LINE JSON serialization; actual line feeds remain real after LINE decodes the JSON payload.
+- `reply()` is exported for transport-level regression tests.
+- `package.json` runs Node's built-in test runner with `npm test`.
+- `tests/line-reply.test.js` covers escaped-newline normalization, real-newline preservation, single-line replies, the 4,900-character limit, and the webhook's guarded reply path.
+- `.github/workflows/test.yml` runs the regression suite on pushes and pull requests to `main`.
+- Verify the GitHub Actions run and Cloudflare Workers Builds check for the relevant commit before reporting completion.
+
 ## Required engineering improvements
 - Create/maintain `BOSS_MASTER_DATA` as the authoritative boss source, `PROJECT_RULES.md`, `CHANGELOG.md`, `BUGS.md`, test files, and GitHub Actions.
 - P0: automated tests for newline correctness across all LINE reply strings.
