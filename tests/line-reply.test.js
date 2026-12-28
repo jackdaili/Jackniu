@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { reply } from '../worker.js';
+import { reply, parseLocalTime } from '../worker.js';
 
 async function captureReply(message) {
   let captured;
@@ -49,4 +49,27 @@ test('all webhook text replies pass through the guarded reply transport', async 
   const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
   assert.match(source, /if \(answer\) await reply\(event\.replyToken, answer, env\)/);
   assert.match(source, /String\(message\)\.replace\(\/\\\\n\/g, '\\n'\)/);
+});
+
+test('interprets 22:16 as yesterday when current Taipei time is 01:26', () => {
+  const now = Date.parse('2026-12-29T01:26:00+08:00');
+  assert.equal(parseLocalTime('2216', 'Asia/Taipei', now), Date.parse('2026-12-28T22:16:00+08:00'));
+});
+
+test('keeps a near-future time as future so the command rejects it', () => {
+  const now = Date.parse('2026-12-29T01:26:00+08:00');
+  const parsed = parseLocalTime('0146', 'Asia/Taipei', now);
+  assert.equal(parsed, Date.parse('2026-12-29T01:46:00+08:00'));
+  assert.ok(parsed > now);
+});
+
+test('parses clock time using the user-bound Auckland timezone', () => {
+  const now = Date.parse('2026-12-29T06:26:00+13:00');
+  assert.equal(parseLocalTime('2216', 'Pacific/Auckland', now), Date.parse('2026-12-28T22:16:00+13:00'));
+});
+
+test('BOSS commands load the sender timezone instead of hard-coding Taipei', async () => {
+  const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(source, /const timezone = await getUserTimezone\\(userId, env\\)/);
+  assert.match(source, /parseLocalTime\\(timeText, timezone\\)/);
 });
