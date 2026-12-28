@@ -751,7 +751,7 @@ function fmtTime(ms, timezone = TZ) {
   return new Intl.DateTimeFormat('zh-TW', {timeZone:timezone, hour:'2-digit', minute:'2-digit', hour12:false}).format(new Date(ms));
 }
 export function parseLocalTime(input, timezone = TZ, nowMs = Date.now()) {
-  const match = input.match(/^(\\d{2})(\\d{2})$/) || input.match(/^(\\d{2}):(\\d{2})$/);
+  const match = input.match(/^(\d{2})(\d{2})$/) || input.match(/^(\d{2}):(\d{2})$/);
   if (!match) return null;
   const h = Number(match[1]), m = Number(match[2]);
   if (h > 23 || m > 59) return null;
@@ -762,7 +762,7 @@ export function parseLocalTime(input, timezone = TZ, nowMs = Date.now()) {
     let guess = Date.parse(iso + 'Z');
     for (let i=0;i<3;i++) {
       const zone = new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'longOffset'}).formatToParts(new Date(guess)).find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
-      const offset = zone.match(/GMT([+-])(\\d{2}):(\\d{2})/);
+      const offset = zone.match(/GMT([+-])(\d{2}):(\d{2})/);
       const minutes = offset ? (offset[1] === '-' ? -1 : 1) * (Number(offset[2])*60 + Number(offset[3])) : 0;
       guess = Date.parse(iso + 'Z') - minutes*60000;
     }
