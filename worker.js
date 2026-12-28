@@ -525,9 +525,21 @@ async function getBoss(groupId, name, env) {
     'SELECT * FROM bosses WHERE group_id=? AND enabled=1'
   ).bind(groupId).all();
 
+  return resolveBossName(results, name);
+}
+
+export function resolveBossName(results, name) {
   const wanted = normalizeBossName(name);
-  const alias = BOSS_ALIASES.find(([, names]) => names.some(a => normalizeBossName(a) === wanted));
-  const canonical = alias ? normalizeBossName(alias[0]) : wanted;
+  // First match the stored canonical BOSS name, including its ★ marker.
+  const exact = results.find(b => normalizeBossName(b.name) === wanted);
+  if (exact) return exact;
+  // Then resolve any configured shorthand to the same canonical BOSS record.
+  const alias = BOSS_ALIASES.find(([boss, names]) =>
+    normalizeBossName(boss) === wanted ||
+    names.some(a => normalizeBossName(a) === wanted)
+  );
+  if (!alias) return null;
+  const canonical = normalizeBossName(alias[0]);
   return results.find(b => normalizeBossName(b.name) === canonical) || null;
 }
 
