@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { reply, parseLocalTime, buildBossTableFlex } from '../worker.js';
+import { reply, parseLocalTime, buildBossTableFlex, resolveBossName } from '../worker.js';
 
 async function captureReply(message) {
   let captured;
@@ -110,4 +110,22 @@ test('reply sends Flex table payload without converting it to plain text', async
   }
   assert.equal(captured.messages[0].type, 'flex');
   assert.equal(captured.messages[0].contents.type, 'bubble');
+});
+
+test('K boss lookup accepts both full canonical name and shorthand', () => {
+  const bosses = [
+    {id:7,name:'變形怪首領★'},
+    {id:8,name:'大黑長者'}
+  ];
+  for (const input of ['變形怪首領★','變形怪','變']) {
+    assert.equal(resolveBossName(bosses, input)?.id, 7, input);
+  }
+  assert.equal(resolveBossName(bosses, '大黑長者')?.id, 8);
+  assert.equal(resolveBossName(bosses, '大黑')?.id, 8);
+});
+
+test('full BOSS names resolve before aliases and retain the exact database record', () => {
+  const boss = {id:12,name:'巨大飛龍★',kind:'cycle'};
+  assert.equal(resolveBossName([boss], '巨大飛龍★'), boss);
+  assert.equal(resolveBossName([boss], '巨飛'), boss);
 });
