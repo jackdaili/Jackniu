@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { reply, parseLocalTime } from '../worker.js';
+import { reply, parseLocalTime, buildBossTableFlex } from '../worker.js';
 
 async function captureReply(message) {
   let captured;
@@ -76,4 +76,35 @@ test('BOSS commands load the sender timezone instead of hard-coding Taipei', asy
 test('變形怪 is a recognized alias for 變形怪首領★', async () => {
   const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
   assert.match(source, /\['變形怪首領★', \['變', '變形怪'\]\]/);
+});
+
+test('BOSS table uses orange font for enemy-killed boss names', () => {
+  const rows = [
+    {boss:{name:'變形怪首領★',kind:'cycle',latest_user_id:'enemy:U123'},respawn:'01:46',expiredCount:0,marker:'🟣',hasKill:true},
+    {boss:{name:'紅王★',kind:'cycle',latest_user_id:'U456'},respawn:'02:00',expiredCount:0,marker:'🟢',hasKill:true},
+    {boss:{name:'蜘蛛',kind:'cycle'},respawn:'尚未記錄',expiredCount:0,marker:'⚪',hasKill:false}
+  ];
+  const flex = buildBossTableFlex(rows, Date.parse('2026-12-29T01:30:00+08:00'), 'Asia/Taipei');
+  assert.equal(flex.type, 'flex');
+  const bossRows = flex.contents.body.contents.filter(item => item.type === 'box');
+  assert.equal(bossRows[0].contents[1].text, '變形怪首領★');
+  assert.equal(bossRows[0].contents[1].color, '#F59E0B');
+  assert.equal(bossRows[1].contents[1].color, '#FFFFFF');
+});
+
+test('reply sends Flex table payload without converting it to plain text', async () => {
+  let captured;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    captured = JSON.parse(options.body);
+    return new Response('{}', {status:200});
+  };
+  try {
+    const flex = buildBossTableFlex([], Date.parse('2026-12-29T01:30:00+08:00'));
+    await reply('token', flex, {LINE_CHANNEL_ACCESS_TOKEN:'test-token'});
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(captured.messages[0].type, 'flex');
+  assert.equal(captured.messages[0].contents.type, 'bubble');
 });
