@@ -70,6 +70,6 @@ test('parses clock time using the user-bound Auckland timezone', () => {
 
 test('BOSS commands load the sender timezone instead of hard-coding Taipei', async () => {
   const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
-  assert.match(source, /const timezone = await getUserTimezone\\(userId, env\\)/);
-  assert.match(source, /parseLocalTime\\(timeText, timezone\\)/);
+  assert.ok(source.includes('const timezone = await getUserTimezone(userId, env)'));
+  assert.ok(source.includes('parseLocalTime(timeText, timezone)'));
 });
