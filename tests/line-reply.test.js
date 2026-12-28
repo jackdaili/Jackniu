@@ -73,3 +73,7 @@ test('BOSS commands load the sender timezone instead of hard-coding Taipei', asy
   assert.ok(source.includes('const timezone = await getUserTimezone(userId, env)'));
   assert.ok(source.includes('parseLocalTime(timeText, timezone)'));
 });
+test('變形怪 is a recognized alias for 變形怪首領★', async () => {
+  const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(source, /\['變形怪首領★', \['變', '變形怪'\]\]/);
+});
