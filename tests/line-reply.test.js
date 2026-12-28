@@ -78,9 +78,9 @@ test('變形怪 is a recognized alias for 變形怪首領★', async () => {
   assert.match(source, /\['變形怪首領★', \['變', '變形怪'\]\]/);
 });
 
-test('BOSS table uses orange font for enemy-killed boss names', () => {
+test('BOSS table uses green for own kills and red for enemy kills', () => {
   const rows = [
-    {boss:{name:'變形怪首領★',kind:'cycle',latest_user_id:'enemy:U123'},respawn:'01:46',expiredCount:0,marker:'🟣',hasKill:true},
+    {boss:{name:'變形怪首領★',kind:'cycle',latest_user_id:'enemy:U123'},respawn:'01:46',expiredCount:0,marker:'🔴',hasKill:true},
     {boss:{name:'紅王★',kind:'cycle',latest_user_id:'U456'},respawn:'02:00',expiredCount:0,marker:'🟢',hasKill:true},
     {boss:{name:'蜘蛛',kind:'cycle'},respawn:'尚未記錄',expiredCount:0,marker:'⚪',hasKill:false}
   ];
@@ -88,8 +88,11 @@ test('BOSS table uses orange font for enemy-killed boss names', () => {
   assert.equal(flex.type, 'flex');
   const bossRows = flex.contents.body.contents.filter(item => item.type === 'box');
   assert.equal(bossRows[0].contents[1].text, '變形怪首領★');
-  assert.equal(bossRows[0].contents[1].color, '#F59E0B');
-  assert.equal(bossRows[1].contents[1].color, '#FFFFFF');
+  assert.equal(bossRows[0].contents[1].color, '#EF4444');
+  assert.equal(bossRows[0].contents[0].text.startsWith('🔴'), true);
+  assert.equal(bossRows[1].contents[1].color, '#22C55E');
+  assert.equal(bossRows[1].contents[0].text.startsWith('🟢'), true);
+  assert.equal(bossRows[2].contents[1].color, '#FFFFFF');
 });
 
 test('reply sends Flex table payload without converting it to plain text', async () => {
