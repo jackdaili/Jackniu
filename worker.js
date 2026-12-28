@@ -665,17 +665,42 @@ async function renderTable(groupId, env, timezone) {
     return a.respawnAt - b.respawnAt;
   });
 
-  const lines = ['📜 天堂M BOSS 王表', '🕒 台北時間：' + fmtTime(now, TZ), ''];
+  return buildBossTableFlex(rows, now, timezone);
+}
+
+export function buildBossTableFlex(rows, now, timezone = TZ) {
+  const contents = [
+    {type:'text',text:'📜 天堂M BOSS 王表',weight:'bold',size:'xl',color:'#FFFFFF'},
+    {type:'text',text:'🕒 台北時間：' + fmtTime(now, TZ),size:'sm',color:'#C9D1D9',margin:'sm'},
+    {type:'separator',margin:'md',color:'#475569'}
+  ];
   for (const row of rows) {
     const marker = row.expiredCount > 0 ? '🔴' : row.marker;
     const suffix = row.expiredCount > 0 ? '｜' + row.expiredCount : '';
-    lines.push(row.boss.kind === 'fixed'
-      ? `⏰ ${row.respawn}｜${row.boss.name}`
+    const left = row.boss.kind === 'fixed'
+      ? '⏰ ' + row.respawn
       : row.hasKill
-        ? `${marker} ${row.respawn}｜${row.boss.name}${suffix}`
-        : `⚪ 尚未記錄｜${row.boss.name}`);
+        ? marker + ' ' + row.respawn + suffix
+        : '⚪ 尚未記錄';
+    const isEnemy = !!row.hasKill && (row.boss.latest_user_id || '').startsWith('enemy:');
+    contents.push({
+      type:'box',layout:'horizontal',spacing:'sm',margin:'sm',alignItems:'center',
+      contents:[
+        {type:'text',text:left,flex:4,size:'sm',color:'#D1D5DB',wrap:true},
+        {type:'text',text:row.boss.name,flex:5,size:'sm',weight:isEnemy?'bold':'regular',color:isEnemy?'#F59E0B':'#FFFFFF',wrap:true}
+      ]
+    });
   }
-  return lines.join('\n');
+  return {
+    type:'flex',
+    altText:'📜 天堂M BOSS 王表｜台北時間 ' + fmtTime(now, TZ),
+    contents:{
+      type:'bubble',
+      size:'giga',
+      styles:{header:{backgroundColor:'#172033'},body:{backgroundColor:'#111827'}},
+      body:{type:'box',layout:'vertical',paddingAll:'lg',spacing:'none',contents}
+    }
+  };
 }
 
 async function lookupBoss(groupId, name, env, sourceType, timezone) {
@@ -785,8 +810,9 @@ async function sendDueReminders(env) {
 }
 
 export async function reply(token, message, env) {
-  // P0 guard: normalize literal backslash-n sequences before LINE JSON serialization.
-  // JSON.stringify escapes real line feeds on the wire; LINE decodes them back to real line breaks.
-  const lineText = String(message).replace(/\\n/g, '\n').slice(0, 4900);
-  await fetch('https://api.line.me/v2/bot/message/reply',{method:'POST',headers:{'content-type':'application/json','authorization':`Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`},body:JSON.stringify({replyToken:token,messages:[{type:'text',text:lineText}]})});
+  // Allow rich Flex messages while keeping the text-reply newline guard for all existing commands.
+  const lineMessage = message && typeof message === 'object' && message.type === 'flex'
+    ? message
+    : {type:'text',text:String(message).replace(/\\n/g, '\n').slice(0, 4900)};
+  await fetch('https://api.line.me/v2/bot/message/reply',{method:'POST',headers:{'content-type':'application/json','authorization':`Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`},body:JSON.stringify({replyToken:token,messages:[lineMessage]})});
 }
