@@ -47,6 +47,11 @@ Some periodic boss intervals previously mentioned:
 - 8h: 不死鳥★、力卡溫★。
 Some fixed times currently present in code have not all been verified against the user's original data. Examples include 雪壁三王 daily 19:15 (user explicitly corrected this), 魔法師★ daily odd hours 01:00–23:00, and other schedules for 巴風特 / 奇岩地監 / 暗黑地監 / 惡魔 / 古代兵器復仇者 / 異界的惡魔 / 烈焰的死亡騎士. Do not treat current code as the authoritative source where original data is absent.
 
+## K command accepts full names and shorthand (2026-12-29)
+- `getBoss()` first resolves an exact normalized canonical BOSS name from the current group's enabled database records, then falls back to configured aliases.
+- `K` accepts both full canonical names (including `★`) and configured shorthand; both resolve to the same existing boss record.
+- Regression tests cover `變形怪首領★`, `變形怪`, `變`, plus another full-name/alias pair.
+
 ## Kill-side boss name colors (2026-12-29)
 - `kb` returns a LINE Flex Message so individual boss names can use font colors; plain LINE text messages cannot style individual words.
 - Latest kill by own side: boss name green (`#22C55E`) with green marker. Latest kill by enemy: boss name red (`#EF4444`) with red marker.
