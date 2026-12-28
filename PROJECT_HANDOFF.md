@@ -47,6 +47,12 @@ Some periodic boss intervals previously mentioned:
 - 8h: 不死鳥★、力卡溫★。
 Some fixed times currently present in code have not all been verified against the user's original data. Examples include 雪壁三王 daily 19:15 (user explicitly corrected this), 魔法師★ daily odd hours 01:00–23:00, and other schedules for 巴風特 / 奇岩地監 / 暗黑地監 / 惡魔 / 古代兵器復仇者 / 異界的惡魔 / 烈焰的死亡騎士. Do not treat current code as the authoritative source where original data is absent.
 
+## Enemy-kill orange boss names (2026-12-29)
+- `kb` now returns a LINE Flex Message so individual boss names can use font colors; plain LINE text messages cannot style individual words.
+- Bosses whose latest kill record has `user_id` prefixed with `enemy:` display the boss name in orange (`#F59E0B`). The status marker remains independent: expired respawns still show red, and the name remains orange to preserve enemy-kill attribution.
+- Other boss names remain white. Existing non-table commands continue to use guarded plain-text replies.
+- Regression tests verify orange enemy-name styling and that the reply transport sends Flex payloads without stringifying them.
+
 ## Timezone and previous-day kill-time fix (2026-12-29)
 - BOSS commands now load the sender's saved timezone from `user_timezones` instead of hard-coding Taipei for display and kill-time parsing.
 - `k BOSS HHmm` treats a time more than 12 hours ahead of the current local clock as yesterday; near-future times within 12 hours remain rejected by the existing future-time guard. This supports entries such as `k 變 2216` shortly after midnight without silently accepting a near-future `0146`.
