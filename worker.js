@@ -640,7 +640,7 @@ async function renderTable(groupId, env, timezone) {
       marker = '⏰';
     } else if (hasKill) {
       const isEnemy = (boss.latest_user_id || '').startsWith('enemy:');
-      marker = isEnemy ? '🟣' : '🟢';
+      marker = isEnemy ? '🔴' : '🟢';
       if (boss.kind === 'cycle') {
         const interval = boss.interval_min * 60000;
         respawnAt = boss.latest_killed_at + interval;
@@ -687,7 +687,7 @@ export function buildBossTableFlex(rows, now, timezone = TZ) {
       type:'box',layout:'horizontal',spacing:'sm',margin:'sm',alignItems:'center',
       contents:[
         {type:'text',text:left,flex:4,size:'sm',color:'#D1D5DB',wrap:true},
-        {type:'text',text:row.boss.name,flex:5,size:'sm',weight:isEnemy?'bold':'regular',color:isEnemy?'#F59E0B':'#FFFFFF',wrap:true}
+        {type:'text',text:row.boss.name,flex:5,size:'sm',weight:row.hasKill?'bold':'regular',color:row.hasKill?(isEnemy?'#EF4444':'#22C55E'):'#FFFFFF',wrap:true}
       ]
     });
   }
