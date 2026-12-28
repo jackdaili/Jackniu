@@ -71,7 +71,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   const timezoneMatch = text.match(/^綁定時區\s+(.+)$/);
   if (timezoneMatch) return bindTimezone(userId, timezoneMatch[1].trim(), env);
   if (/^我的時區$/.test(text)) return showTimezone(userId, env);
-  const timezone = TZ;
+  const timezone = await getUserTimezone(userId, env);
   if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env, timezone);
 
   const lookupMatch = text.match(/^(?:查|c)\s+(.+)$/i);
@@ -291,7 +291,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
     if (!boss) return '找不到這隻 BOSS：' + bossName;
     if (boss.kind === 'fixed') return '⚠️「' + boss.name + '」是固定王，不支援擊殺登記。\n此 BOSS 按預設星期及時間刷新，輸入 k 不會改變刷新時間。';
 
-    const killedAt = timeText ? parseLocalTime(timeText, TZ) : Date.now();
+    const killedAt = timeText ? parseLocalTime(timeText, timezone) : Date.now();
     if (!killedAt) return '時間格式錯誤，請使用 24 小時制，例如：k 861 1111';
     if (killedAt > Date.now()) return '擊殺時間不能晚於當前時間。';
 
@@ -750,20 +750,29 @@ async function showTimezone(userId, env) {
 function fmtTime(ms, timezone = TZ) {
   return new Intl.DateTimeFormat('zh-TW', {timeZone:timezone, hour:'2-digit', minute:'2-digit', hour12:false}).format(new Date(ms));
 }
-function parseLocalTime(input, timezone = TZ) {
-  const match = input.match(/^(\d{2})(\d{2})$/) || input.match(/^(\d{2}):(\d{2})$/);
+export function parseLocalTime(input, timezone = TZ, nowMs = Date.now()) {
+  const match = input.match(/^(\\d{2})(\\d{2})$/) || input.match(/^(\\d{2}):(\\d{2})$/);
   if (!match) return null;
   const h = Number(match[1]), m = Number(match[2]);
   if (h > 23 || m > 59) return null;
-  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(nowMs));
   const date = Object.fromEntries(parts.map(p => [p.type,p.value]));
-  const iso = `${date.year}-${date.month}-${date.day}T${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:00`;
-  let guess = Date.parse(iso + 'Z');
-  for (let i=0;i<3;i++) {
-    const zone = new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'longOffset'}).formatToParts(new Date(guess)).find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
-    const offset = zone.match(/GMT([+-])(\d{2}):(\d{2})/);
-    const minutes = offset ? (offset[1] === '-' ? -1 : 1) * (Number(offset[2])*60 + Number(offset[3])) : 0;
-    guess = Date.parse(iso + 'Z') - minutes*60000;
+  const toEpoch = (year, month, day) => {
+    const iso = year + '-' + month + '-' + day + 'T' + String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':00';
+    let guess = Date.parse(iso + 'Z');
+    for (let i=0;i<3;i++) {
+      const zone = new Intl.DateTimeFormat('en-US',{timeZone:timezone,timeZoneName:'longOffset'}).formatToParts(new Date(guess)).find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
+      const offset = zone.match(/GMT([+-])(\\d{2}):(\\d{2})/);
+      const minutes = offset ? (offset[1] === '-' ? -1 : 1) * (Number(offset[2])*60 + Number(offset[3])) : 0;
+      guess = Date.parse(iso + 'Z') - minutes*60000;
+    }
+    return guess;
+  };
+  let guess = toEpoch(date.year, date.month, date.day);
+  // A clock time over 12 hours ahead is treated as yesterday; near-future times remain invalid.
+  if (guess - nowMs > 12 * 60 * 60 * 1000) {
+    const previous = new Date(Date.UTC(Number(date.year), Number(date.month) - 1, Number(date.day) - 1));
+    guess = toEpoch(String(previous.getUTCFullYear()), String(previous.getUTCMonth() + 1).padStart(2,'0'), String(previous.getUTCDate()).padStart(2,'0'));
   }
   return guess;
 }
