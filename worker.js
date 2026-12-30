@@ -72,7 +72,7 @@ async function appLineLogin(request, env) {
   const callback = url.origin+'/auth/line/callback';
   const target = new URL('https://access.line.me/oauth2/v2.1/authorize');
   target.search = new URLSearchParams({response_type:'code',client_id:env.LINE_LOGIN_CHANNEL_ID,redirect_uri:callback,state,scope:'openid profile'}).toString();
-  return Response.redirect(target.toString(),302);
+  return new Response(null,{status:302,headers:{location:target.toString(),'set-cookie':APP_STATE_COOKIE+'='+encodeURIComponent(state)+'; Path=/auth/line/callback; Secure; HttpOnly; SameSite=Lax; Max-Age=600'}});
 }
 async function appLineCallback(request, env) {
   const url = new URL(request.url);
