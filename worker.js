@@ -144,7 +144,7 @@ async function appBossRows(groupId,userId,env) {
     } else if(b.kind==='cycle') {
       const interval=b.interval_min*60000;
       const baseAt=hasKill?effectiveKillAt:bootBaseAt;
-      if(baseAt!=null){respawnAt=baseAt+interval;expiredCount=now>=respawnAt?1:0;if(expiredCount>0)marker='🔴';}
+      if(baseAt!=null){respawnAt=nextCycleAt(baseAt,interval,now);expiredCount=Math.max(0,Math.floor((now-baseAt)/interval));if(expiredCount>0)marker='🔴';}
       if(hasKill){const enemy=(b.latest_user_id||'').startsWith('enemy:');marker=enemy?'🔴':'🟢';if(expiredCount>0)marker='🔴';}
       respawn=fmtTime(respawnAt,timezone);
     }
@@ -875,8 +875,8 @@ async function renderTable(groupId, env, timezone) {
       const baseAt = hasKill ? effectiveKillAt : bootBaseAt;
       if (baseAt != null) {
         const interval = boss.interval_min * 60000;
-        respawnAt = baseAt + interval;
-        expiredCount = now >= respawnAt ? 1 : 0;
+        respawnAt = nextCycleAt(baseAt, interval, now);
+        expiredCount = Math.max(0, Math.floor((now - baseAt) / interval));
         if (hasKill) marker = isEnemy ? '🔴' : '🟢';
         if (expiredCount > 0) marker = '🔴';
         respawn = fmtTime(respawnAt, timezone);
