@@ -87,7 +87,10 @@ async function appLineCallback(request, env) {
   const profile = await verifyResponse.json();
   if (!verifyResponse.ok || !profile.sub) return new Response('LINE 身分驗證失敗。',{status:401});
   const session = await appMakeSession(profile,env);
-  return new Response('',{status:302,headers:{location:'/app/', 'set-cookie':appCookieHeader(APP_SESSION_COOKIE,session,604800)+'; '+APP_STATE_COOKIE+'=; Path=/; Secure; SameSite=Lax; Max-Age=0'}});
+  const headers=new Headers({location:'/'});
+  headers.append('set-cookie',appCookieHeader(APP_SESSION_COOKIE,session,604800));
+  headers.append('set-cookie',APP_STATE_COOKIE+'=; Path=/auth/line/callback; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
+  return new Response(null,{status:302,headers});
 }
 async function appRequireSession(request,env) {
   const session=await appReadSession(request,env);
