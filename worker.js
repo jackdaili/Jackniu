@@ -153,35 +153,35 @@ async function appBossRows(groupId,userId,env) {
 }
 async function handleAppApi(request,env) {
   try {
-    const session=await appRequireSession(request,env);
     const url=new URL(request.url);
-    if(url.pathname==='/api/me'&&request.method==='GET') return appJson({user:{id:session.sub,name:session.name,picture:session.picture}});
+    if(url.pathname==='/api/me'&&request.method==='GET') return appJson({public:true,loginRequired:false});
     if(url.pathname==='/api/groups'&&request.method==='GET') {
-      const groups=await appMemberGroups(session.sub,env);
-      return appJson({groups});
+      const {results=[]}=await env.DB.prepare('SELECT group_id FROM groups ORDER BY created_at DESC').all();
+      return appJson({groups:results.map(row=>row.group_id)});
     }
     const match=url.pathname.match(/^\/api\/groups\/([^/]+)\/bosses$/);
     if(match&&request.method==='GET') {
       const groupId=decodeURIComponent(match[1]);
-      if(!(await appIsGroupMember(groupId,session.sub,env))) return appJson({error:'你不是此群組成員，無法查看王表。'},403);
-      const data=await appBossRows(groupId,session.sub,env);
+      const exists=await env.DB.prepare('SELECT group_id FROM groups WHERE group_id=?').bind(groupId).first();
+      if(!exists) return appJson({error:'找不到這個群組。'},404);
+      const data=await appBossRows(groupId,'',env);
       return appJson({groupId,...data});
     }
     const killMatch=url.pathname.match(/^\/api\/groups\/([^/]+)\/kills$/);
     if(killMatch&&request.method==='POST') {
       const groupId=decodeURIComponent(killMatch[1]);
-      if(!(await appIsGroupMember(groupId,session.sub,env))) return appJson({error:'你不是此群組成員，無法登記擊殺。'},403);
       const body=await request.json();
       const bossId=Number(body.bossId);
       if(!Number.isSafeInteger(bossId)||bossId<=0) return appJson({error:'BOSS 資料錯誤。'},400);
+      if(body.side!=='own'&&body.side!=='enemy') return appJson({error:'擊殺方資料錯誤。'},400);
       const boss=await env.DB.prepare('SELECT id,name,kind FROM bosses WHERE id=? AND group_id=? AND enabled=1').bind(bossId,groupId).first();
       if(!boss) return appJson({error:'找不到這隻 BOSS。'},404);
       if(boss.kind==='fixed') return appJson({error:'固定王不支援擊殺登記。'},400);
       const enemy=body.side==='enemy';
-      await env.DB.prepare('INSERT INTO kills(group_id,boss_id,killed_at,user_id) VALUES(?,?,?,?)').bind(groupId,bossId,Date.now(),enemy?'enemy:'+session.sub:session.sub).run();
+      // Public, no-login App: use a shared marker rather than claiming a verified LINE identity.
+      await env.DB.prepare('INSERT INTO kills(group_id,boss_id,killed_at,user_id) VALUES(?,?,?,?)').bind(groupId,bossId,Date.now(),enemy?'enemy:public-app':'public-app').run();
       return appJson({ok:true,boss:boss.name,side:enemy?'enemy':'own'});
     }
-    if(url.pathname==='/api/logout'&&request.method==='POST') return appJson({ok:true},200,{'set-cookie':appCookieHeader(APP_SESSION_COOKIE,'',0)});
     return appJson({error:'找不到 API。'},404);
   } catch(error) {
     return appJson({error:error.message||'伺服器錯誤'},error.status||500);
