@@ -112,7 +112,7 @@ async function appIsGroupMember(groupId,userId,env) {
   return false;
 }
 async function appMemberGroups(userId,env) {
-  const {results=[]}=await env.DB.prepare('SELECT group_id FROM groups WHERE group_id LIKE 'C%' OR group_id LIKE 'R%' ORDER BY created_at DESC').all();
+  const {results=[]}=await env.DB.prepare("SELECT group_id FROM groups WHERE group_id LIKE 'C%' OR group_id LIKE 'R%' ORDER BY created_at DESC").all();
   const found=[];
   for(let i=0;i<results.length;i+=5) {
     const batch=results.slice(i,i+5);
