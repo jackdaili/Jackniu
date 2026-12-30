@@ -12,3 +12,8 @@ database_id = "a1c1846e-cbf1-44f3-a07d-85451549c1ed"
 
 [vars]
 ADMIN_USER_IDS = "U5ccac817d63ffc565ab0ac5236b3c5a4"
+
+[assets]
+directory = "./app"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/auth/*", "/health", "/webhook"]
