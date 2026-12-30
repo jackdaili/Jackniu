@@ -5,6 +5,8 @@
  */
 const TZ = 'Asia/Taipei';
 
+const MAIN_BOSS_GROUP_ID = 'C710aab2f274073bd0d5755db97958c44';
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -130,8 +132,10 @@ async function appBossRows(groupId,userId,env) {
     ) k ON k.group_id=b.group_id AND k.boss_id=b.id AND k.rn=1
     WHERE b.group_id=? AND b.enabled=1`).bind(groupId,groupId).all();
   const now=Date.now();
+  const bootAt=await getBootTime(groupId,env);
   const rows=results.map(b=>{
-    const hasKill=b.latest_killed_at!=null;
+    const effectiveKillAt=b.kind==='cycle'&&bootAt!=null&&b.latest_killed_at!=null&&b.latest_killed_at<=bootAt?null:b.latest_killed_at;
+    const hasKill=effectiveKillAt!=null;
     let respawn='尚未記錄',respawnAt=null,expiredCount=0,marker='⚪';
     if(b.kind==='fixed') {
       const fixed=getFixedBossStatus(b.name,now,timezone);
@@ -141,15 +145,16 @@ async function appBossRows(groupId,userId,env) {
       marker=enemy?'🔴':'🟢';
       if(b.kind==='cycle') {
         const interval=b.interval_min*60000;
-        respawnAt=b.latest_killed_at+interval;
-        if(now>respawnAt){expiredCount=Math.floor((now-respawnAt)/interval)+1;respawnAt+=expiredCount*interval;marker='🔴';}
+        const baseAt=hasKill?effectiveKillAt:bootAt;
+        if(baseAt!=null){respawnAt=nextCycleAt(baseAt,interval,now);expiredCount=Math.max(0,Math.floor((now-baseAt)/interval));if(expiredCount>0)marker='🔴';}
+        else respawnAt=null;
         respawn=fmtTime(respawnAt,timezone);
       }
     }
-    return {id:b.id,name:b.name,kind:b.kind,interval_min:b.interval_min,hasKill,killSide:hasKill?((b.latest_user_id||'').startsWith('enemy:')?'enemy':'own'):null,killedAt:b.latest_killed_at||null,respawn,respawnAt,expiredCount,marker};
+    return {id:b.id,name:b.name,kind:b.kind,interval_min:b.interval_min,hasKill,killSide:hasKill?((b.latest_user_id||'').startsWith('enemy:')?'enemy':'own'):null,killedAt:effectiveKillAt||null,respawn,respawnAt,expiredCount,marker};
   });
   rows.sort((a,b)=>a.respawnAt===null?(b.respawnAt===null?a.name.localeCompare(b.name,'zh-Hant'):1):(b.respawnAt===null?-1:a.respawnAt-b.respawnAt));
-  return {rows,timezone,now};
+  return {rows,timezone,now,bootAt};
 }
 async function handleAppApi(request,env) {
   try {
@@ -240,6 +245,16 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   if (timezoneMatch) return bindTimezone(userId, timezoneMatch[1].trim(), env);
   if (/^我的時區$/.test(text)) return showTimezone(userId, env);
   const timezone = await getUserTimezone(userId, env);
+  const bootMatch = text.match(/^(?:開機|kj)(?:\\s+(.+))?$/i);
+  if (bootMatch) {
+    if (!isAdmin(userId, env)) return '只有管理員可以設定開機時間。';
+    const targetGroupId = isPrivate ? MAIN_BOSS_GROUP_ID : groupId;
+    const now = Date.now();
+    const bootAt = bootMatch[1] ? parseBootTime(bootMatch[1].trim(), now) : now;
+    if (!bootAt) return '時間格式錯誤，請使用 24 小時制，例如：kj 12:30。';
+    await setBootTime(targetGroupId, bootAt, env);
+    return '✅ 開機時間已設定：' + fmt(bootAt, TZ) + '（台北時間）\\n所有週期王已按此時間重新計算；固定王時間不變。\\n下次可直接輸入 kj，以當下時間重新設定。';
+  }
   if (/^(kb|王表|查看王表)$/i.test(text)) return renderTable(groupId, env, timezone);
 
   const lookupMatch = text.match(/^(?:查|c)\s+(.+)$/i);
@@ -287,7 +302,8 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
       '顏色說明：🟢 自己方擊殺　🟣 敵方擊殺　🔴 已過期（後方數字為過期次數）　⚪ 尚未記錄',
       '★：隨機出現的週期王。',
       '管理員：導入王表（一次匯入週期王及固定王）',
-      '管理員：牛牛 重置'
+      '管理員：牛牛 重置',
+      '管理員：開機／kj：設定週期王開機時間；不輸入時間即使用當下時間'
     ].join('\n');
   }
   if (/^(刪除測試王|删除测试王|清除測試王|清除测试王)$/.test(text)) {
@@ -630,6 +646,30 @@ async function getAllGroupIds(env) {
   return [...new Set(results.map(row => row.group_id).filter(Boolean))];
 }
 
+async function ensureBootTable(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS group_boot_times (group_id TEXT PRIMARY KEY, boot_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run();
+}
+async function getBootTime(groupId, env) {
+  await ensureBootTable(env);
+  const row = await env.DB.prepare('SELECT boot_at FROM group_boot_times WHERE group_id=?').bind(groupId).first();
+  return row?.boot_at ?? null;
+}
+async function setBootTime(groupId, bootAt, env) {
+  await ensureBootTable(env);
+  await env.DB.prepare('INSERT INTO group_boot_times (group_id,boot_at,updated_at) VALUES (?,?,?) ON CONFLICT(group_id) DO UPDATE SET boot_at=excluded.boot_at, updated_at=excluded.updated_at').bind(groupId,bootAt,Date.now()).run();
+}
+export function nextCycleAt(baseAt, intervalMs, nowMs) {
+  if (!Number.isFinite(baseAt) || !Number.isFinite(intervalMs) || intervalMs <= 0) return null;
+  return baseAt + (Math.floor((nowMs - baseAt) / intervalMs) + 1) * intervalMs;
+}
+export function parseBootTime(input, nowMs = Date.now()) {
+  const parsed = parseLocalTime(input, TZ, nowMs);
+  if (parsed == null) return null;
+  // Unlike kill-time entry, a manually selected boot clock is today's Taipei time,
+  // even when it is more than 12 hours ahead of the current clock.
+  return nowMs - parsed > 12 * 60 * 60 * 1000 ? parsed + 24 * 60 * 60 * 1000 : parsed;
+}
+
 async function ensureGroup(groupId, env) {
   await env.DB.prepare('INSERT OR IGNORE INTO groups (group_id, created_at) VALUES (?, ?)').bind(groupId, Date.now()).run();
 }
@@ -804,9 +844,11 @@ async function renderTable(groupId, env, timezone) {
   if (!results.length) return '📜 王表目前是空的。';
 
   const now = Date.now();
+  const bootAt = await getBootTime(groupId, env);
   const rows = [];
   for (const boss of results) {
-    const hasKill = boss.latest_killed_at != null;
+    const effectiveKillAt = boss.kind === 'cycle' && bootAt != null && boss.latest_killed_at != null && boss.latest_killed_at <= bootAt ? null : boss.latest_killed_at;
+    const hasKill = effectiveKillAt != null;
     let respawn = '尚未記錄';
     let respawnAt = null;
     let expiredCount = 0;
@@ -823,13 +865,13 @@ async function renderTable(groupId, env, timezone) {
       marker = isEnemy ? '🔴' : '🟢';
       if (boss.kind === 'cycle') {
         const interval = boss.interval_min * 60000;
-        respawnAt = boss.latest_killed_at + interval;
-        if (now > respawnAt) {
-          expiredCount = Math.floor((now - respawnAt) / interval) + 1;
-          respawnAt += expiredCount * interval;
-          marker = '🔴';
+        const baseAt = hasKill ? effectiveKillAt : bootAt;
+        if (baseAt != null) {
+          respawnAt = nextCycleAt(baseAt, interval, now);
+          expiredCount = Math.max(0, Math.floor((now - baseAt) / interval));
+          if (expiredCount > 0) marker = '🔴';
+          respawn = fmtTime(respawnAt, timezone);
         }
-        respawn = fmtTime(respawnAt, timezone);
       } else {
         respawn = '固定刷新';
       }
