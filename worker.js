@@ -133,28 +133,25 @@ async function appBossRows(groupId,userId,env) {
     WHERE b.group_id=? AND b.enabled=1`).bind(groupId,groupId).all();
   const now=Date.now();
   const bootAt=await getBootTime(groupId,env);
+  const bootBaseAt=bootAt==null?null:bootAt+60000;
   const rows=results.map(b=>{
-    const effectiveKillAt=b.kind==='cycle'&&bootAt!=null&&b.latest_killed_at!=null&&b.latest_killed_at<=bootAt?null:b.latest_killed_at;
+    const effectiveKillAt=b.kind==='cycle'&&bootBaseAt!=null&&b.latest_killed_at!=null&&b.latest_killed_at<=bootBaseAt?null:b.latest_killed_at;
     const hasKill=effectiveKillAt!=null;
     let respawn='尚未記錄',respawnAt=null,expiredCount=0,marker='⚪';
     if(b.kind==='fixed') {
       const fixed=getFixedBossStatus(b.name,now,timezone);
       respawn=fixed.label;respawnAt=fixed.nextAt;marker='⏰';
-    } else if(hasKill) {
-      const enemy=(b.latest_user_id||'').startsWith('enemy:');
-      marker=enemy?'🔴':'🟢';
-      if(b.kind==='cycle') {
-        const interval=b.interval_min*60000;
-        const baseAt=hasKill?effectiveKillAt:bootAt;
-        if(baseAt!=null){respawnAt=nextCycleAt(baseAt,interval,now);expiredCount=Math.max(0,Math.floor((now-baseAt)/interval));if(expiredCount>0)marker='🔴';}
-        else respawnAt=null;
-        respawn=fmtTime(respawnAt,timezone);
-      }
+    } else if(b.kind==='cycle') {
+      const interval=b.interval_min*60000;
+      const baseAt=hasKill?effectiveKillAt:bootBaseAt;
+      if(baseAt!=null){respawnAt=nextCycleAt(baseAt,interval,now);expiredCount=Math.max(0,Math.floor((now-baseAt)/interval));if(expiredCount>0)marker='🔴';}
+      if(hasKill){const enemy=(b.latest_user_id||'').startsWith('enemy:');marker=enemy?'🔴':'🟢';if(expiredCount>0)marker='🔴';}
+      respawn=fmtTime(respawnAt,timezone);
     }
     return {id:b.id,name:b.name,kind:b.kind,interval_min:b.interval_min,hasKill,killSide:hasKill?((b.latest_user_id||'').startsWith('enemy:')?'enemy':'own'):null,killedAt:effectiveKillAt||null,respawn,respawnAt,expiredCount,marker};
   });
   rows.sort((a,b)=>a.respawnAt===null?(b.respawnAt===null?a.name.localeCompare(b.name,'zh-Hant'):1):(b.respawnAt===null?-1:a.respawnAt-b.respawnAt));
-  return {rows,timezone,now,bootAt};
+  return {rows,timezone,now,bootAt,cycleBaseAt:bootBaseAt};
 }
 async function handleAppApi(request,env) {
   try {
@@ -855,10 +852,12 @@ async function renderTable(groupId, env, timezone) {
 
   const now = Date.now();
   const bootAt = await getBootTime(groupId, env);
+  const bootBaseAt = bootAt == null ? null : bootAt + 60000;
   const rows = [];
   for (const boss of results) {
-    const effectiveKillAt = boss.kind === 'cycle' && bootAt != null && boss.latest_killed_at != null && boss.latest_killed_at <= bootAt ? null : boss.latest_killed_at;
+    const effectiveKillAt = boss.kind === 'cycle' && bootBaseAt != null && boss.latest_killed_at != null && boss.latest_killed_at <= bootBaseAt ? null : boss.latest_killed_at;
     const hasKill = effectiveKillAt != null;
+    const hasCycleBaseline = boss.kind === 'cycle' && bootBaseAt != null;
     let respawn = '尚未記錄';
     let respawnAt = null;
     let expiredCount = 0;
@@ -870,24 +869,20 @@ async function renderTable(groupId, env, timezone) {
       respawn = fixed.label;
       respawnAt = fixed.nextAt;
       marker = '⏰';
-    } else if (hasKill) {
-      const isEnemy = (boss.latest_user_id || '').startsWith('enemy:');
-      marker = isEnemy ? '🔴' : '🟢';
-      if (boss.kind === 'cycle') {
+    } else if (boss.kind === 'cycle') {
+      const isEnemy = hasKill && (boss.latest_user_id || '').startsWith('enemy:');
+      const baseAt = hasKill ? effectiveKillAt : bootBaseAt;
+      if (baseAt != null) {
         const interval = boss.interval_min * 60000;
-        const baseAt = hasKill ? effectiveKillAt : bootAt;
-        if (baseAt != null) {
-          respawnAt = nextCycleAt(baseAt, interval, now);
-          expiredCount = Math.max(0, Math.floor((now - baseAt) / interval));
-          if (expiredCount > 0) marker = '🔴';
-          respawn = fmtTime(respawnAt, timezone);
-        }
-      } else {
-        respawn = '固定刷新';
+        respawnAt = nextCycleAt(baseAt, interval, now);
+        expiredCount = Math.max(0, Math.floor((now - baseAt) / interval));
+        if (hasKill) marker = isEnemy ? '🔴' : '🟢';
+        if (expiredCount > 0) marker = '🔴';
+        respawn = fmtTime(respawnAt, timezone);
       }
     }
 
-    rows.push({boss, respawn, respawnAt, expiredCount, marker, hasKill});
+    rows.push({boss, respawn, respawnAt, expiredCount, marker, hasKill, hasCycleBaseline});
   }
 
   rows.sort((a, b) => {
@@ -911,7 +906,7 @@ export function buildBossTableFlex(rows, now, timezone = TZ) {
     const suffix = row.expiredCount > 0 ? '｜' + row.expiredCount : '';
     const left = row.boss.kind === 'fixed'
       ? '⏰ ' + row.respawn
-      : row.hasKill
+      : (row.hasKill || row.hasCycleBaseline)
         ? marker + ' ' + row.respawn + suffix
         : '⚪ 尚未記錄';
     const isEnemy = !!row.hasKill && (row.boss.latest_user_id || '').startsWith('enemy:');
