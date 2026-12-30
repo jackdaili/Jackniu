@@ -2,14 +2,14 @@
   "name": "天堂M BOSS",
   "short_name": "天堂M BOSS",
   "description": "天堂M BOSS 王表與擊殺紀錄",
-  "start_url": "/app/",
-  "scope": "/app/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0b1220",
   "theme_color": "#101827",
   "icons": [
     {
-      "src": "/app/icon.svg",
+      "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
