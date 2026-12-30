@@ -130,23 +130,28 @@ test('full BOSS names resolve before aliases and retain the exact database recor
   assert.equal(resolveBossName([boss], '巨飛'), boss);
 });
 
-test('PWA shell includes LINE login and install metadata', async () => {
+test('PWA shell is public and does not require LINE login', async () => {
   const html = await readFile(new URL('../app/index.html', import.meta.url), 'utf8');
   const manifest = JSON.parse(await readFile(new URL('../app/manifest.webmanifest', import.meta.url), 'utf8'));
   const sw = await readFile(new URL('../app/sw.js', import.meta.url), 'utf8');
-  assert.match(html, /使用 LINE 登入/);
+  assert.match(html, /公開使用 · 無需登入/);
+  assert.doesNotMatch(html, /使用 LINE 登入/);
   assert.match(html, /\/api\/groups/);
   assert.equal(manifest.name, '天堂M BOSS');
   assert.equal(manifest.display, 'standalone');
-  assert.match(sw, /serviceWorker|addEventListener/);
+  assert.match(sw, /addEventListener/);
 });
 
-test('Worker app auth uses LINE OAuth state and verifies the LINE ID token', async () => {
+test('public BOSS App API does not require login or LINE membership verification', async () => {
   const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
-  assert.match(source, /APP_STATE_COOKIE/);
-  assert.match(source, /oauth2\/v2\.1\/verify/);
-  assert.match(source, /APP_SESSION_SECRET/);
-  assert.match(source, /appIsGroupMember\(groupId,session\.sub,env\)/);
+  const apiStart = source.indexOf('async function handleAppApi');
+  const apiEnd = source.indexOf('async function verifySignature', apiStart);
+  const api = source.slice(apiStart, apiEnd);
+  assert.ok(apiStart >= 0 && apiEnd > apiStart);
+  assert.doesNotMatch(api, /appRequireSession|appIsGroupMember/);
+  assert.match(api, /SELECT group_id FROM groups/);
+  assert.match(api, /public-app/);
+  assert.match(api, /INSERT INTO kills/);
 });
 
 test('PWA is bound to Worker assets without replacing the LINE webhook', async () => {
