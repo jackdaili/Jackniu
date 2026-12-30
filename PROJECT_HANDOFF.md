@@ -48,11 +48,10 @@ Some periodic boss intervals previously mentioned:
 Some fixed times currently present in code have not all been verified against the user's original data. Examples include 雪壁三王 daily 19:15 (user explicitly corrected this), 魔法師★ daily odd hours 01:00–23:00, and other schedules for 巴風特 / 奇岩地監 / 暗黑地監 / 惡魔 / 古代兵器復仇者 / 異界的惡魔 / 烈焰的死亡騎士. Do not treat current code as the authoritative source where original data is absent.
 
 ## Installable 天堂M BOSS PWA (2026-12-30)
-- Added a mobile-first installable PWA under `app/` with app manifest, service worker, SVG icon, LINE login entry, group picker, BOSS status list, and own/enemy kill registration.
-- Added Worker routes for LINE Login OAuth (`/auth/line/login`, `/auth/line/callback`) and authenticated app APIs (`/api/me`, `/api/groups`, `/api/groups/:id/bosses`, `/api/groups/:id/kills`, `/api/logout`).
-- App login uses LINE Login ID token verification and HMAC-signed secure HttpOnly session cookies. Group access is checked against LINE Bot group member IDs before reading or writing group BOSS data.
-- `wrangler.toml` binds the PWA static files through the `ASSETS` binding while preserving `/webhook` and existing scheduled Worker behavior.
-- Required Cloudflare secrets: `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET`, and `APP_SESSION_SECRET`. Configure the LINE Login callback URL as the Worker origin plus `/auth/line/callback`. Existing `LINE_CHANNEL_ACCESS_TOKEN` is used to verify group membership through LINE's Bot API.
+- Mobile-first installable PWA under `app/` with manifest, service worker, SVG icon, group picker, BOSS status list, and own/enemy kill registration.
+- Public access: no LINE login, no session requirement, and no LINE group membership checks. The Worker exposes `/api/me`, `/api/groups`, `/api/groups/:id/bosses`, and `/api/groups/:id/kills`.
+- `wrangler.toml` binds PWA static files through `ASSETS` while preserving `/webhook` and scheduled Worker behavior.
+- Public kill registration uses shared markers `public-app` (own) and `enemy:public-app`; this is not a verified LINE identity.
 - PWA first release is a group-scoped MVP: view BOSS board and register own/enemy kills. Custom historical-time entry, full kill history, admin tools, push notifications, and native store packages are future work.
 ## K command accepts full names and shorthand (2026-12-29)
 - `getBoss()` first resolves an exact normalized canonical BOSS name from the current group's enabled database records, then falls back to configured aliases.
@@ -101,3 +100,12 @@ Some fixed times currently present in code have not all been verified against th
 - Public kill registration writes to existing `kills` table using shared markers `public-app` (own) and `enemy:public-app` (enemy). This is not a verified LINE identity.
 - Do not add login or membership verification back unless the user asks. Keep privileged admin/reset/delete functions out of the public App. Consider rate limiting later if abuse occurs.
 - Tests updated to assert public access and absence of auth/membership checks in the App API.
+
+
+## Manual boot-time reset for cycle bosses (2026-12-30)
+- Admin commands: `開機` or `kj` (case-insensitive). Without a time, the current instant is saved. With a time, use `開機 12:30` or `kj 1230`; the selected clock is interpreted as today's Asia/Taipei time.
+- Each new setting replaces the previous boot baseline. Cycle bosses use the latest kill after the boot baseline when present; otherwise their next refresh is calculated from boot time plus whole boss intervals.
+- Kill records from before the boot baseline remain in history but no longer drive the current cycle timer or kill-side color.
+- Fixed bosses continue using their existing fixed schedule calculation and are not changed by boot-time settings.
+- Settings are stored per group in D1 table `group_boot_times`. When the admin sends the command in private chat, it targets the confirmed main BOSS group `C710aab2f274073bd0d5755db97958c44`; in a group chat, it targets that group.
+- Regression tests cover case-insensitive shorthand recognition, default current time, manual Taipei clock parsing, interval advancement, and fixed-boss schedule separation.
