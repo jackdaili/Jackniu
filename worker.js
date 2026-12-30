@@ -663,11 +663,21 @@ export function nextCycleAt(baseAt, intervalMs, nowMs) {
   return baseAt + (Math.floor((nowMs - baseAt) / intervalMs) + 1) * intervalMs;
 }
 export function parseBootTime(input, nowMs = Date.now()) {
-  const parsed = parseLocalTime(input, TZ, nowMs);
-  if (parsed == null) return null;
-  // Unlike kill-time entry, a manually selected boot clock is today's Taipei time,
-  // even when it is more than 12 hours ahead of the current clock.
-  return nowMs - parsed > 12 * 60 * 60 * 1000 ? parsed + 24 * 60 * 60 * 1000 : parsed;
+  const match = String(input).trim().match(/^(\\d{2})(\\d{2})$/) || String(input).trim().match(/^(\\d{2}):(\\d{2})$/);
+  if (!match) return null;
+  const hour = Number(match[1]), minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(nowMs));
+  const date = Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  const iso = date.year+'-'+date.month+'-'+date.day+'T'+String(hour).padStart(2,'0')+':'+String(minute).padStart(2,'0')+':00';
+  let guess = Date.parse(iso+'Z');
+  for (let i=0;i<3;i++) {
+    const zone = new Intl.DateTimeFormat('en-US',{timeZone:TZ,timeZoneName:'longOffset'}).formatToParts(new Date(guess)).find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
+    const offset = zone.match(/GMT([+-])(\\d{2}):(\\d{2})/);
+    const minutes = offset ? (offset[1]==='-'?-1:1)*(Number(offset[2])*60+Number(offset[3])) : 0;
+    guess = Date.parse(iso+'Z')-minutes*60000;
+  }
+  return guess;
 }
 
 async function ensureGroup(groupId, env) {
