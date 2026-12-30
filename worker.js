@@ -732,7 +732,8 @@ function normalizeBossName(value) {
     const t = [...traditional], s = [...simplified];
     for (let i = 0; i < Math.min(t.length, s.length); i++) map.set(t[i], s[i]);
   }
-  return [...String(value).trim().toLowerCase()].map(ch => map.get(ch) || ch).join('');
+  // ★ / ⭐ are display markers only; users do not need to type them in commands.
+  return [...String(value).trim().toLowerCase()].map(ch => map.get(ch) || ch).join('').replace(/[★⭐️]/g, '');
 }
 
 async function getBoss(groupId, name, env) {
