@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="天堂M BOSS">
-<link rel="manifest" href="/app/manifest.webmanifest">
-<link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <title>天堂M BOSS</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#141f31;--panel2:#1b2940;--muted:#9aa9bd;--line:#2a3a52;--green:#22c55e;--red:#ef4444;--gold:#f4bd50}
@@ -43,8 +43,8 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 async function loadBosses(){if(!currentGroup)return;try{const data=await api('/api/groups/'+encodeURIComponent(currentGroup)+'/bosses');$('time').textContent='🕒 '+new Date(data.now).toLocaleString('zh-TW',{timeZone:data.timezone,hour:'2-digit',minute:'2-digit',month:'2-digit',day:'2-digit',hour12:false})+' · '+data.timezone;const rows=data.rows||[];$('total').textContent=rows.length;$('own').textContent=rows.filter(x=>x.killSide==='own').length;$('enemy').textContent=rows.filter(x=>x.killSide==='enemy').length;$('bosses').innerHTML=rows.map(b=>{const cls=b.killSide|| (b.kind==='fixed'?'fixed':'none');const time=b.kind==='fixed'?'⏰ '+b.respawn:b.hasKill?b.marker+' '+b.respawn+(b.expiredCount?'｜'+b.expiredCount:''):'⚪ 尚未記錄';return '<div class="boss"><div class="time">'+escapeHtml(time)+'</div><div class="bossname '+cls+'">'+escapeHtml(b.name)+'</div>'+(b.kind==='cycle'?'<button class="kill" data-boss="'+b.id+'">登記</button>':'')+'</div>'}).join('')||'<div class="empty">此群組尚未建立 BOSS 王表</div>';$('bosses').querySelectorAll('[data-boss]').forEach(btn=>btn.onclick=()=>openModal(rows.find(x=>x.id===Number(btn.dataset.boss))))}catch(e){showError(e.message)}}
 function openModal(b){selectedBoss=b;$('modalTitle').textContent='登記擊殺：'+b.name;$('modal').classList.remove('hidden')}
 async function record(side){if(!selectedBoss)return;try{await api('/api/groups/'+encodeURIComponent(currentGroup)+'/kills',{method:'POST',body:JSON.stringify({bossId:selectedBoss.id,side})});$('modal').classList.add('hidden');await loadBosses()}catch(e){showError(e.message);$('modal').classList.add('hidden')}}
-$('close').onclick=()=>$('modal').classList.add('hidden');$('ownBtn').onclick=()=>record('own');$('enemyBtn').onclick=()=>record('enemy');$('refresh').onclick=$('refresh2').onclick=loadBosses;$('logout').onclick=async()=>{await api('/api/logout',{method:'POST'});location.href='/app/'};
+$('close').onclick=()=>$('modal').classList.add('hidden');$('ownBtn').onclick=()=>record('own');$('enemyBtn').onclick=()=>record('enemy');$('refresh').onclick=$('refresh2').onclick=loadBosses;$('logout').onclick=async()=>{await api('/api/logout',{method:'POST'});location.href='/'};
 start();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/app/sw.js',{scope:'/app/'}).catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{}));
 </script>
 </body></html>
