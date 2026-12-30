@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { reply, parseLocalTime, buildBossTableFlex, resolveBossName } from '../worker.js';
+import { reply, parseLocalTime, parseBootTime, nextCycleAt, buildBossTableFlex, resolveBossName } from '../worker.js';
 
 async function captureReply(message) {
   let captured;
@@ -160,4 +160,31 @@ test('PWA is bound to Worker assets without replacing the LINE webhook', async (
   assert.match(wrangler, /binding = "ASSETS"/);
   assert.match(source, /url\.pathname !== '\/webhook' \|\| request\.method !== 'POST'/);
   assert.match(source, /if \(env\.ASSETS\) return env\.ASSETS\.fetch\(request\)/);
+});
+
+test('boot command accepts kj case-insensitively and supports current-time default', async () => {
+  const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(source, /text\.match\(\/\^\(\?:開機\|kj\)/i);
+  assert.match(source, /bootMatch\[1\] \? parseBootTime\(bootMatch\[1\]\.trim\(\), now\) : now/);
+  assert.match(source, /if \(!isAdmin\(userId, env\)\) return '只有管理員可以設定開機時間。'/);
+});
+
+test('boot time parses a manually selected Taipei clock on the current date', () => {
+  const now = Date.parse('2026-12-30T01:00:00+08:00');
+  assert.equal(parseBootTime('23:30', now), Date.parse('2026-12-30T23:30:00+08:00'));
+  assert.equal(parseBootTime('0735', now), Date.parse('2026-12-30T07:35:00+08:00'));
+  assert.equal(parseBootTime('24:00', now), null);
+});
+
+test('cycle refresh is recalculated from boot time and advances by whole intervals', () => {
+  const bootAt = Date.parse('2026-12-30T08:00:00+08:00');
+  const interval = 2 * 60 * 60 * 1000;
+  assert.equal(nextCycleAt(bootAt, interval, bootAt), Date.parse('2026-12-30T10:00:00+08:00'));
+  assert.equal(nextCycleAt(bootAt, interval, Date.parse('2026-12-30T12:30:00+08:00')), Date.parse('2026-12-30T14:00:00+08:00'));
+});
+
+test('fixed boss schedules are not routed through cycle boot-time reset', async () => {
+  const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(source, /if \(boss\.kind === 'fixed'\) \{[\s\S]*?getFixedBossStatus\(boss\.name, now, TZ\)/);
+  assert.match(source, /if\(b\.kind==='fixed'\) \{[\s\S]*?getFixedBossStatus\(b\.name,now,timezone\)/);
 });
