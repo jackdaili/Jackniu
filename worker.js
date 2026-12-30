@@ -245,7 +245,7 @@ async function command(text, groupId, userId, isPrivate, env, sourceType) {
   if (timezoneMatch) return bindTimezone(userId, timezoneMatch[1].trim(), env);
   if (/^我的時區$/.test(text)) return showTimezone(userId, env);
   const timezone = await getUserTimezone(userId, env);
-  const bootMatch = text.match(/^(?:開機|kj)(?:\\s+(.+))?$/i);
+  const bootMatch = text.match(/^(?:開機|kj)(?:\s+(.+))?$/i);
   if (bootMatch) {
     if (!isAdmin(userId, env)) return '只有管理員可以設定開機時間。';
     const targetGroupId = isPrivate ? MAIN_BOSS_GROUP_ID : groupId;
