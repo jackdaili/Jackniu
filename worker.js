@@ -9,7 +9,13 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/health') return new Response('LINE BOSS BOT OK', {headers:{'content-type':'text/plain; charset=utf-8'}});
-    if (url.pathname !== '/webhook' || request.method !== 'POST') return new Response('Not found', {status:404});
+    if (url.pathname === '/auth/line/login') return appLineLogin(request, env);
+    if (url.pathname === '/auth/line/callback') return appLineCallback(request, env);
+    if (url.pathname.startsWith('/api/')) return handleAppApi(request, env);
+    if (url.pathname !== '/webhook' || request.method !== 'POST') {
+      if (env.ASSETS) return env.ASSETS.fetch(request);
+      return new Response('Not found', {status:404});
+    }
     const raw = await request.text();
     const signature = request.headers.get('x-line-signature') || '';
     if (!(await verifySignature(raw, signature, env.LINE_CHANNEL_SECRET))) return new Response('Unauthorized', {status:401});
@@ -19,6 +25,165 @@ export default {
   },
   async scheduled(event, env, ctx) { ctx.waitUntil(sendDueReminders(env)); }
 };
+
+const APP_SESSION_COOKIE = 'tianm_app_session';
+const APP_STATE_COOKIE = 'tianm_line_state';
+
+function appCookie(request, name) {
+  const raw = request.headers.get('cookie') || '';
+  const item = raw.split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='));
+  return item ? decodeURIComponent(item.slice(name.length+1)) : '';
+}
+function appBase64Url(bytes) {
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+async function appSign(value, secret) {
+  const key = await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  return appBase64Url(new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(value))));
+}
+async function appMakeSession(profile, env) {
+  const secret = env.APP_SESSION_SECRET;
+  if (!secret) throw new Error('APP_SESSION_SECRET 尚未設定');
+  const payload = appBase64Url(new TextEncoder().encode(JSON.stringify({sub:profile.sub,name:profile.name||'LINE 玩家',picture:profile.picture||'',exp:Date.now()+7*86400000})));
+  return payload+'.'+await appSign(payload,secret);
+}
+async function appReadSession(request, env) {
+  const token = appCookie(request,APP_SESSION_COOKIE);
+  const [payload,signature] = token.split('.');
+  if (!payload || !signature || !env.APP_SESSION_SECRET) return null;
+  if (await appSign(payload,env.APP_SESSION_SECRET) !== signature) return null;
+  try {
+    const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+    return data.exp>Date.now()?data:null;
+  } catch { return null; }
+}
+function appJson(data,status=200,headers={}) {
+  return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers}});
+}
+function appCookieHeader(name,value,maxAge) {
+  return name+'='+encodeURIComponent(value)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+maxAge;
+}
+async function appLineLogin(request, env) {
+  if (!env.LINE_LOGIN_CHANNEL_ID) return appJson({error:'尚未設定 LINE Login Channel ID'},503);
+  const url = new URL(request.url);
+  const state = appBase64Url(crypto.getRandomValues(new Uint8Array(24)));
+  const callback = url.origin+'/auth/line/callback';
+  const target = new URL('https://access.line.me/oauth2/v2.1/authorize');
+  target.search = new URLSearchParams({response_type:'code',client_id:env.LINE_LOGIN_CHANNEL_ID,redirect_uri:callback,state,scope:'openid profile'}).toString();
+  return Response.redirect(target.toString(),302);
+}
+async function appLineCallback(request, env) {
+  const url = new URL(request.url);
+  const code = url.searchParams.get('code')||'';
+  const state = url.searchParams.get('state')||'';
+  if (!code || !state || state!==appCookie(request,APP_STATE_COOKIE)) return new Response('LINE 登入驗證失敗，請返回 App 重試。',{status:400});
+  if (!env.LINE_LOGIN_CHANNEL_ID || !env.LINE_LOGIN_CHANNEL_SECRET || !env.APP_SESSION_SECRET) return new Response('LINE Login 尚未完成伺服器設定。',{status:503});
+  const tokenResponse = await fetch('https://api.line.me/oauth2/v2.1/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:url.origin+'/auth/line/callback',client_id:env.LINE_LOGIN_CHANNEL_ID,client_secret:env.LINE_LOGIN_CHANNEL_SECRET})});
+  const tokenData = await tokenResponse.json();
+  if (!tokenResponse.ok || !tokenData.id_token) return new Response('LINE 登入授權失敗。',{status:401});
+  const verifyResponse = await fetch('https://api.line.me/oauth2/v2.1/verify',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({id_token:tokenData.id_token,client_id:env.LINE_LOGIN_CHANNEL_ID})});
+  const profile = await verifyResponse.json();
+  if (!verifyResponse.ok || !profile.sub) return new Response('LINE 身分驗證失敗。',{status:401});
+  const session = await appMakeSession(profile,env);
+  return new Response('',{status:302,headers:{location:'/app/', 'set-cookie':appCookieHeader(APP_SESSION_COOKIE,session,604800)+'; '+APP_STATE_COOKIE+'=; Path=/; Secure; SameSite=Lax; Max-Age=0'}});
+}
+async function appRequireSession(request,env) {
+  const session=await appReadSession(request,env);
+  if (!session) throw Object.assign(new Error('請先使用 LINE 登入。'),{status:401});
+  return session;
+}
+async function appIsGroupMember(groupId,userId,env) {
+  if (!env.LINE_CHANNEL_ACCESS_TOKEN) return false;
+  let start='';
+  for (let page=0;page<20;page++) {
+    const endpoint='https://api.line.me/v2/bot/group/'+encodeURIComponent(groupId)+'/members/ids'+(start?'?start='+encodeURIComponent(start):'');
+    const response=await fetch(endpoint,{headers:{authorization:'Bearer '+env.LINE_CHANNEL_ACCESS_TOKEN}});
+    if (!response.ok) return false;
+    const data=await response.json();
+    if ((data.memberIds||[]).includes(userId)) return true;
+    if (!data.next) return false;
+    start=data.next;
+  }
+  return false;
+}
+async function appMemberGroups(userId,env) {
+  const {results=[]}=await env.DB.prepare('SELECT group_id FROM groups ORDER BY created_at DESC').all();
+  const found=[];
+  for(let i=0;i<results.length;i+=5) {
+    const batch=results.slice(i,i+5);
+    const checks=await Promise.all(batch.map(async row=>({groupId:row.group_id,ok:await appIsGroupMember(row.group_id,userId,env)})));
+    found.push(...checks.filter(x=>x.ok).map(x=>x.groupId));
+  }
+  return found;
+}
+async function appBossRows(groupId,userId,env) {
+  const timezone=await getUserTimezone(userId,env);
+  const {results=[]}=await env.DB.prepare(`SELECT b.*,k.killed_at AS latest_killed_at,k.user_id AS latest_user_id
+    FROM bosses b LEFT JOIN (
+      SELECT group_id,boss_id,killed_at,user_id,ROW_NUMBER() OVER(PARTITION BY group_id,boss_id ORDER BY killed_at DESC,id DESC) rn
+      FROM kills WHERE group_id=?
+    ) k ON k.group_id=b.group_id AND k.boss_id=b.id AND k.rn=1
+    WHERE b.group_id=? AND b.enabled=1`).bind(groupId,groupId).all();
+  const now=Date.now();
+  const rows=results.map(b=>{
+    const hasKill=b.latest_killed_at!=null;
+    let respawn='尚未記錄',respawnAt=null,expiredCount=0,marker='⚪';
+    if(b.kind==='fixed') {
+      const fixed=getFixedBossStatus(b.name,now,timezone);
+      respawn=fixed.label;respawnAt=fixed.nextAt;marker='⏰';
+    } else if(hasKill) {
+      const enemy=(b.latest_user_id||'').startsWith('enemy:');
+      marker=enemy?'🔴':'🟢';
+      if(b.kind==='cycle') {
+        const interval=b.interval_min*60000;
+        respawnAt=b.latest_killed_at+interval;
+        if(now>respawnAt){expiredCount=Math.floor((now-respawnAt)/interval)+1;respawnAt+=expiredCount*interval;marker='🔴';}
+        respawn=fmtTime(respawnAt,timezone);
+      }
+    }
+    return {id:b.id,name:b.name,kind:b.kind,interval_min:b.interval_min,hasKill,killSide:hasKill?((b.latest_user_id||'').startsWith('enemy:')?'enemy':'own'):null,killedAt:b.latest_killed_at||null,respawn,respawnAt,expiredCount,marker};
+  });
+  rows.sort((a,b)=>a.respawnAt===null?(b.respawnAt===null?a.name.localeCompare(b.name,'zh-Hant'):1):(b.respawnAt===null?-1:a.respawnAt-b.respawnAt));
+  return {rows,timezone,now};
+}
+async function handleAppApi(request,env) {
+  try {
+    const session=await appRequireSession(request,env);
+    const url=new URL(request.url);
+    if(url.pathname==='/api/me'&&request.method==='GET') return appJson({user:{id:session.sub,name:session.name,picture:session.picture}});
+    if(url.pathname==='/api/groups'&&request.method==='GET') {
+      const groups=await appMemberGroups(session.sub,env);
+      return appJson({groups});
+    }
+    const match=url.pathname.match(/^\/api\/groups\/([^/]+)\/bosses$/);
+    if(match&&request.method==='GET') {
+      const groupId=decodeURIComponent(match[1]);
+      if(!(await appIsGroupMember(groupId,session.sub,env))) return appJson({error:'你不是此群組成員，無法查看王表。'},403);
+      const data=await appBossRows(groupId,session.sub,env);
+      return appJson({groupId,...data});
+    }
+    const killMatch=url.pathname.match(/^\/api\/groups\/([^/]+)\/kills$/);
+    if(killMatch&&request.method==='POST') {
+      const groupId=decodeURIComponent(killMatch[1]);
+      if(!(await appIsGroupMember(groupId,session.sub,env))) return appJson({error:'你不是此群組成員，無法登記擊殺。'},403);
+      const body=await request.json();
+      const bossId=Number(body.bossId);
+      if(!Number.isSafeInteger(bossId)||bossId<=0) return appJson({error:'BOSS 資料錯誤。'},400);
+      const boss=await env.DB.prepare('SELECT id,name,kind FROM bosses WHERE id=? AND group_id=? AND enabled=1').bind(bossId,groupId).first();
+      if(!boss) return appJson({error:'找不到這隻 BOSS。'},404);
+      if(boss.kind==='fixed') return appJson({error:'固定王不支援擊殺登記。'},400);
+      const enemy=body.side==='enemy';
+      await env.DB.prepare('INSERT INTO kills(group_id,boss_id,killed_at,user_id) VALUES(?,?,?,?)').bind(groupId,bossId,Date.now(),enemy?'enemy:'+session.sub:session.sub).run();
+      return appJson({ok:true,boss:boss.name,side:enemy?'enemy':'own'});
+    }
+    if(url.pathname==='/api/logout'&&request.method==='POST') return appJson({ok:true},200,{'set-cookie':appCookieHeader(APP_SESSION_COOKIE,'',0)});
+    return appJson({error:'找不到 API。'},404);
+  } catch(error) {
+    return appJson({error:error.message||'伺服器錯誤'},error.status||500);
+  }
+}
 
 async function verifySignature(body, signature, secret) {
   if (!secret || !signature) return false;
