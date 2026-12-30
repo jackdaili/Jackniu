@@ -41,28 +41,24 @@
 
 固定王的星期字符：日、一、二、三、四、五、六。示例 `添加固定 周末王 六日 20:00`。
 
-## 天堂M BOSS 手機 App（PWA）
+## 天堂M BOSS 手機 App（公開版 PWA）
 
-已新增可安裝式 PWA，與 LINE Bot 共用同一個 Cloudflare Worker 和 D1 資料庫。
+App 直接公開使用，任何人打開網址都可以使用，不需要 LINE 登入、不需要帳號，也不核實 LINE 群組成員身分。
 
-### App 功能（第一階段）
-- 使用 LINE Login 登入。
-- 只顯示登入者實際加入、且機器人所在的 LINE 群組。
-- 查看該群組 BOSS 王表、重生時間與最近擊殺方。
-- 直接登記「自己吃」或「敵人吃」，同步寫入既有 `kills` 資料表。
-- iPhone Safari／Android Chrome 可透過「加入主畫面／安裝 App」使用。
+### 功能
+- 公開查看 D1 中已登記的 LINE 群組及其 BOSS 王表。
+- 查看 BOSS 刷新時間及最近擊殺方。
+- 登記「自己吃」或「敵人吃」，立即寫入既有 D1 `kills` 資料表，LINE Bot 會讀取同一份紀錄。
+- iPhone Safari／Android Chrome 可加入主畫面，作為 App 使用。
 
-### Cloudflare 設定
-1. 在 LINE Developers 建立 LINE Login Channel，並與現有 Messaging API Channel 放在同一 Provider。
-2. 在 LINE Login Channel 設定 Callback URL：`https://jackniu.1909606.workers.dev/auth/line/callback`。
-3. 在 Cloudflare Worker `jackniu` 設定以下 Secrets：
-   - `LINE_LOGIN_CHANNEL_ID`
-   - `LINE_LOGIN_CHANNEL_SECRET`
-   - `APP_SESSION_SECRET`（使用至少 32 bytes 的隨機長密鑰）
-4. 保留既有 `LINE_CHANNEL_ACCESS_TOKEN`，App 會用它向 LINE Bot API 核實登入者是否為群組成員。
-5. 部署最新 `main`。PWA 首頁為 Worker 根網址：`https://jackniu.1909606.workers.dev/`。
+### 部署
+1. 不需要建立 LINE Login Channel。
+2. 不需要設定 `LINE_LOGIN_CHANNEL_ID`、`LINE_LOGIN_CHANNEL_SECRET` 或 `APP_SESSION_SECRET`。
+3. 保留既有 LINE Messaging API secrets 與 D1 設定，部署最新 `main`。
+4. App 網址：`https://jackniu.1909606.workers.dev/`。
 
-### 注意
-- App 登入使用 LINE Login；Messaging API 的 Channel Secret 與 Access Token 不可代替 LINE Login Channel 設定。
-- App API 每次讀取或登記前都會向 LINE Bot API 核實群組成員身分。
-- 第一階段提供王表查看與即時擊殺登記；歷史補錄、擊殺撤銷、管理員工具及推播通知尚未包含。
+### 公開使用的影響
+- 任何人都可以查看所有已登記群組的王表，也可以登記擊殺；沒有登入或成員驗證。
+- App 的「自己吃」會以公開 App 共用標記寫入，不代表已核實的 LINE 使用者身分。
+- 請勿在 App 公開介面放入管理員重置、刪除或其他高權限功能。
+- 公開 API 可被外部呼叫或濫用；如日後需要防止惡意大量寫入，可再加上不要求登入的速率限制。
