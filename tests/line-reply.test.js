@@ -176,13 +176,14 @@ test('boot time parses a manually selected Taipei clock on the current date', ()
   assert.equal(parseBootTime('24:00', now), null);
 });
 
-test('boot reset sets the first respawn after the one-minute baseline and never auto-advances it', () => {
+test('boot reset starts every cycle at boot plus one minute and recurring respawns advance by intervals', () => {
   const bootAt = Date.parse('2026-12-30T08:00:00+08:00');
   const cycleBaseAt = bootAt + 60_000;
   const interval = 2 * 60 * 60 * 1000;
   const firstRespawnAt = cycleBaseAt + interval;
   assert.equal(firstRespawnAt, Date.parse('2026-12-30T10:01:00+08:00'));
   assert.equal(firstRespawnAt, cycleBaseAt + interval);
+  assert.equal(nextCycleAt(cycleBaseAt, interval, Date.parse('2026-12-30T12:30:00+08:00')), Date.parse('2026-12-30T14:01:00+08:00'));
 });
 
 test('fixed boss schedules are not routed through cycle boot-time reset', async () => {
@@ -218,9 +219,9 @@ test('star markers are optional when recording kills and 卡王 resolves to 卡�
 });
 
 
-test('cycle boss first respawn stays fixed until a new actual kill is recorded', async () => {
+test('cycle bosses automatically respawn on each interval and show the number of passed cycles', async () => {
   const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
-  assert.match(source, /respawnAt\s*=\s*baseAt\s*\+\s*interval/);
-  assert.match(source, /respawnAt=baseAt\+interval/);
-  assert.doesNotMatch(source, /respawnAt\s*=\s*nextCycleAt\(baseAt,\s*interval,\s*now\)/);
+  assert.match(source, /respawnAt\s*=\s*nextCycleAt\(baseAt,\s*interval,\s*now\)/);
+  assert.match(source, /expiredCount\s*=\s*Math\.max\(0,\s*Math\.floor\(\(now\s*-\s*baseAt\)\s*\/\s*interval\)\)/);
+  assert.match(source, /expiredCount=Math\.max\(0,Math\.floor\(\(now-baseAt\)\/interval\)\)/);
 });
