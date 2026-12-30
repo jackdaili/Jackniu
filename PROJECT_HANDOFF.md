@@ -47,6 +47,13 @@ Some periodic boss intervals previously mentioned:
 - 8h: 不死鳥★、力卡溫★。
 Some fixed times currently present in code have not all been verified against the user's original data. Examples include 雪壁三王 daily 19:15 (user explicitly corrected this), 魔法師★ daily odd hours 01:00–23:00, and other schedules for 巴風特 / 奇岩地監 / 暗黑地監 / 惡魔 / 古代兵器復仇者 / 異界的惡魔 / 烈焰的死亡騎士. Do not treat current code as the authoritative source where original data is absent.
 
+## Installable 天堂M BOSS PWA (2026-12-30)
+- Added a mobile-first installable PWA under `app/` with app manifest, service worker, SVG icon, LINE login entry, group picker, BOSS status list, and own/enemy kill registration.
+- Added Worker routes for LINE Login OAuth (`/auth/line/login`, `/auth/line/callback`) and authenticated app APIs (`/api/me`, `/api/groups`, `/api/groups/:id/bosses`, `/api/groups/:id/kills`, `/api/logout`).
+- App login uses LINE Login ID token verification and HMAC-signed secure HttpOnly session cookies. Group access is checked against LINE Bot group member IDs before reading or writing group BOSS data.
+- `wrangler.toml` binds the PWA static files through the `ASSETS` binding while preserving `/webhook` and existing scheduled Worker behavior.
+- Required Cloudflare secrets: `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET`, and `APP_SESSION_SECRET`. Configure the LINE Login callback URL as the Worker origin plus `/auth/line/callback`. Existing `LINE_CHANNEL_ACCESS_TOKEN` is used to verify group membership through LINE's Bot API.
+- PWA first release is a group-scoped MVP: view BOSS board and register own/enemy kills. Custom historical-time entry, full kill history, admin tools, push notifications, and native store packages are future work.
 ## K command accepts full names and shorthand (2026-12-29)
 - `getBoss()` first resolves an exact normalized canonical BOSS name from the current group's enabled database records, then falls back to configured aliases.
 - `K` accepts both full canonical names (including `★`) and configured shorthand; both resolve to the same existing boss record.
