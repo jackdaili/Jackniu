@@ -129,3 +129,30 @@ test('full BOSS names resolve before aliases and retain the exact database recor
   assert.equal(resolveBossName([boss], '巨大飛龍★'), boss);
   assert.equal(resolveBossName([boss], '巨飛'), boss);
 });
+
+test('PWA shell includes LINE login and install metadata', async () => {
+  const html = await readFile(new URL('../app/index.html', import.meta.url), 'utf8');
+  const manifest = JSON.parse(await readFile(new URL('../app/manifest.webmanifest', import.meta.url), 'utf8'));
+  const sw = await readFile(new URL('../app/sw.js', import.meta.url), 'utf8');
+  assert.match(html, /使用 LINE 登入/);
+  assert.match(html, /\/api\/groups/);
+  assert.equal(manifest.name, '天堂M BOSS');
+  assert.equal(manifest.display, 'standalone');
+  assert.match(sw, /serviceWorker|addEventListener/);
+});
+
+test('Worker app auth uses LINE OAuth state and verifies the LINE ID token', async () => {
+  const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(source, /APP_STATE_COOKIE/);
+  assert.match(source, /oauth2\/v2\.1\/verify/);
+  assert.match(source, /APP_SESSION_SECRET/);
+  assert.match(source, /appIsGroupMember\(groupId,session\.sub,env\)/);
+});
+
+test('PWA is bound to Worker assets without replacing the LINE webhook', async () => {
+  const wrangler = await readFile(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(wrangler, /binding = "ASSETS"/);
+  assert.match(source, /url\.pathname !== '\/webhook' \|\| request\.method !== 'POST'/);
+  assert.match(source, /if \(env\.ASSETS\) return env\.ASSETS\.fetch\(request\)/);
+});
