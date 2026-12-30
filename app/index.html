@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="天堂M BOSS">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<title>天堂M BOSS</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#141f31;--panel2:#1b2940;--muted:#9aa9bd;--line:#2a3a52;--green:#22c55e;--red:#ef4444;--gold:#f4bd50}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1a2b46 0,#0b1220 55%);color:#f5f7fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+header{position:sticky;top:0;z-index:3;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px;background:#0d1727ed;backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;justify-content:space-between}.brand{font-weight:800;font-size:21px;letter-spacing:.3px}.brand small{display:block;color:var(--muted);font-size:11px;font-weight:500;margin-top:3px}
+button,select{font:inherit}button{border:0;cursor:pointer}.ghost{background:var(--panel2);color:#dce7f5;border:1px solid var(--line);padding:9px 13px;border-radius:12px}
+main{max-width:720px;margin:auto;padding:18px 14px calc(90px + env(safe-area-inset-bottom))}
+.login{margin:40px 8px;padding:25px 20px;background:linear-gradient(145deg,#1b2b44,#121c2c);border:1px solid #30425c;border-radius:22px;text-align:center}.logo{font-size:44px;margin-bottom:10px}.login h1{font-size:25px;margin:5px 0 8px}.sub{color:var(--muted);font-size:14px;line-height:1.6}.primary{background:#16a34a;color:white;font-weight:750;border-radius:14px;padding:14px 18px;width:100%;margin-top:20px;box-shadow:0 8px 25px #16a34a30}
+.panel{background:linear-gradient(145deg,#172438,#121c2b);border:1px solid var(--line);border-radius:18px;padding:15px;margin-bottom:14px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.label{font-size:12px;color:var(--muted);margin-bottom:8px}.select{width:100%;background:#0e1929;border:1px solid var(--line);color:white;border-radius:12px;padding:12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.stat{background:#0e1929;border:1px solid var(--line);border-radius:13px;padding:10px;text-align:center}.stat b{font-size:20px;display:block}.stat span{font-size:11px;color:var(--muted)}
+.boss{background:linear-gradient(135deg,#172438,#111c2b);border:1px solid #26364d;border-radius:15px;margin:9px 0;padding:13px 12px;display:flex;align-items:center;gap:11px}.time{width:100px;flex:0 0 100px;color:#bdc9d9;font-size:12px;line-height:1.45}.bossname{flex:1;font-weight:750;font-size:15px;line-height:1.4}.bossname.own{color:var(--green)}.bossname.enemy{color:var(--red)}.bossname.none{color:#e5e7eb}.bossname.fixed{color:#cbd5e1}.kill{background:#243650;color:#e7effb;border:1px solid #405570;border-radius:10px;padding:8px 10px;font-size:12px;white-space:nowrap}.muted{color:var(--muted)}.section{font-size:13px;color:#b8c6d8;margin:20px 4px 8px;font-weight:700}.empty{text-align:center;padding:32px 15px;color:var(--muted)}.error{color:#fca5a5;background:#401d29;padding:12px;border-radius:12px;margin:10px 0;font-size:13px}.hidden{display:none!important}.foot{position:fixed;bottom:0;left:0;right:0;background:#0c1625ee;border-top:1px solid var(--line);padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;z-index:4}.foot button{flex:1;max-width:340px}.modal{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:20px;z-index:10}.modalbox{width:100%;max-width:380px;background:#172438;border:1px solid #3a4e69;border-radius:20px;padding:20px}.sidebtn{padding:13px;border-radius:12px;width:100%;margin-top:10px;font-weight:750}.green{background:#166534;color:#dcfce7}.red{background:#991b1b;color:#fee2e2}
+</style>
+</head>
+<body>
+<header><div class="top"><div class="brand">⚔️ 天堂M BOSS<small>LINE 群組同步 · 即時王表</small></div><button id="refresh" class="ghost hidden">↻ 更新</button></div></header>
+<main>
+<section id="login" class="login"><div class="logo">🐉</div><h1>天堂M BOSS</h1><p class="sub">登入 LINE 帳號，查看你所屬群組的 BOSS 王表，並同步登記自己吃或敵人吃。</p><button class="primary" onclick="location.href='/auth/line/login'">使用 LINE 登入</button></section>
+<section id="app" class="hidden">
+<div class="panel"><div class="label">目前群組</div><select id="groups" class="select"></select><div class="stats"><div class="stat"><b id="total">0</b><span>啟用 BOSS</span></div><div class="stat"><b id="own">0</b><span>自己吃</span></div><div class="stat"><b id="enemy">0</b><span>敵人吃</span></div></div><div class="row"><span id="time" class="muted" style="font-size:12px">載入中…</span><button class="ghost" id="refresh2">重新整理</button></div></div>
+<div id="error" class="error hidden"></div><div id="bosses"></div>
+</section>
+</main>
+<div id="modal" class="modal hidden"><div class="modalbox"><div class="row"><strong id="modalTitle">登記擊殺</strong><button id="close" class="ghost">關閉</button></div><p class="sub">請選擇擊殺方，紀錄會同步到 LINE Bot 王表。</p><button id="ownBtn" class="sidebtn green">🟢 自己吃</button><button id="enemyBtn" class="sidebtn red">🔴 敵人吃</button></div></div>
+<div id="footer" class="foot hidden"><button id="logout" class="ghost">登出 LINE</button></div>
+<script>
+const $=id=>document.getElementById(id);let selectedBoss=null,currentGroup=null,groups=[];
+async function api(path,options={}){const r=await fetch(path,{...options,headers:{'content-type':'application/json',...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'連線失敗');return data}
+function showError(msg){$('error').textContent=msg;$('error').classList.remove('hidden')}
+async function start(){try{const me=await api('/api/me');$('login').classList.add('hidden');$('app').classList.remove('hidden');$('footer').classList.remove('hidden');$('refresh').classList.remove('hidden');const result=await api('/api/groups');groups=result.groups||[];if(!groups.length){showError('目前找不到你已加入、且天堂M BOSS 機器人所在的 LINE 群組。請確認機器人已加入群組。');return} $('groups').innerHTML=groups.map(g=>'<option value="'+escapeHtml(g)+'">'+escapeHtml(g.slice(0,8)+'…'+g.slice(-5))+'</option>').join('');currentGroup=groups[0];$('groups').onchange=()=>{currentGroup=$('groups').value;loadBosses()};await loadBosses()}catch(e){if(e.message.includes('LINE 登入')||e.message.includes('請先'))return;showError(e.message)}}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function loadBosses(){if(!currentGroup)return;try{const data=await api('/api/groups/'+encodeURIComponent(currentGroup)+'/bosses');$('time').textContent='🕒 '+new Date(data.now).toLocaleString('zh-TW',{timeZone:data.timezone,hour:'2-digit',minute:'2-digit',month:'2-digit',day:'2-digit',hour12:false})+' · '+data.timezone;const rows=data.rows||[];$('total').textContent=rows.length;$('own').textContent=rows.filter(x=>x.killSide==='own').length;$('enemy').textContent=rows.filter(x=>x.killSide==='enemy').length;$('bosses').innerHTML=rows.map(b=>{const cls=b.killSide|| (b.kind==='fixed'?'fixed':'none');const time=b.kind==='fixed'?'⏰ '+b.respawn:b.hasKill?b.marker+' '+b.respawn+(b.expiredCount?'｜'+b.expiredCount:''):'⚪ 尚未記錄';return '<div class="boss"><div class="time">'+escapeHtml(time)+'</div><div class="bossname '+cls+'">'+escapeHtml(b.name)+'</div>'+(b.kind==='cycle'?'<button class="kill" data-boss="'+b.id+'">登記</button>':'')+'</div>'}).join('')||'<div class="empty">此群組尚未建立 BOSS 王表</div>';$('bosses').querySelectorAll('[data-boss]').forEach(btn=>btn.onclick=()=>openModal(rows.find(x=>x.id===Number(btn.dataset.boss))))}catch(e){showError(e.message)}}
+function openModal(b){selectedBoss=b;$('modalTitle').textContent='登記擊殺：'+b.name;$('modal').classList.remove('hidden')}
+async function record(side){if(!selectedBoss)return;try{await api('/api/groups/'+encodeURIComponent(currentGroup)+'/kills',{method:'POST',body:JSON.stringify({bossId:selectedBoss.id,side})});$('modal').classList.add('hidden');await loadBosses()}catch(e){showError(e.message);$('modal').classList.add('hidden')}}
+$('close').onclick=()=>$('modal').classList.add('hidden');$('ownBtn').onclick=()=>record('own');$('enemyBtn').onclick=()=>record('enemy');$('refresh').onclick=$('refresh2').onclick=loadBosses;$('logout').onclick=async()=>{await api('/api/logout',{method:'POST'});location.href='/app/'};
+start();
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/app/sw.js',{scope:'/app/'}).catch(()=>{}));
+</script>
+</body></html>
