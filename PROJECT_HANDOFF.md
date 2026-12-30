@@ -93,3 +93,11 @@ Some fixed times currently present in code have not all been verified against th
 4. Do not repeat already completed cleanup.
 5. Recover original boss data from previous conversation/history before asking the user to resend it.
 6. Build P0 newline tests and GitHub Actions before further unrelated refactoring.
+
+## Public BOSS App access change (2026-12-30)
+- User explicitly requested that anyone can use the App without verification.
+- App is now public: no LINE Login, no session requirement, no LINE group membership checks.
+- `GET /api/groups` returns all group IDs already registered in D1; public users can read any registered group board.
+- Public kill registration writes to existing `kills` table using shared markers `public-app` (own) and `enemy:public-app` (enemy). This is not a verified LINE identity.
+- Do not add login or membership verification back unless the user asks. Keep privileged admin/reset/delete functions out of the public App. Consider rate limiting later if abuse occurs.
+- Tests updated to assert public access and absence of auth/membership checks in the App API.
