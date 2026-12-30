@@ -199,3 +199,19 @@ test('boot reset applies a one-minute baseline to every cycle boss and ignores k
   assert.match(source, /hasCycleBaseline/);
   assert.match(source, /row\.hasKill\s*\|\|\s*row\.hasCycleBaseline/);
 });
+
+
+test('star markers are optional when recording kills and 卡王 resolves to 卡司特王', () => {
+  const bosses = [
+    {id: 1, name: '卡司特王★'},
+    {id: 2, name: '不死鳥★'},
+    {id: 3, name: '巨大飛龍★'}
+  ];
+  for (const input of ['卡司特王★', '卡司特王', '卡王']) {
+    assert.equal(resolveBossName(bosses, input)?.id, 1, input);
+  }
+  for (const input of ['不死鳥★', '不死鳥', '⭐不死鳥']) {
+    assert.equal(resolveBossName(bosses, input)?.id, 2, input);
+  }
+  assert.equal(resolveBossName(bosses, '巨大飛龍')?.id, 3);
+});
