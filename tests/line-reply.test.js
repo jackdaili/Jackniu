@@ -178,13 +178,24 @@ test('boot time parses a manually selected Taipei clock on the current date', ()
 
 test('cycle refresh is recalculated from boot time and advances by whole intervals', () => {
   const bootAt = Date.parse('2026-12-30T08:00:00+08:00');
+  const cycleBaseAt = bootAt + 60_000;
   const interval = 2 * 60 * 60 * 1000;
-  assert.equal(nextCycleAt(bootAt, interval, bootAt), Date.parse('2026-12-30T10:00:00+08:00'));
-  assert.equal(nextCycleAt(bootAt, interval, Date.parse('2026-12-30T12:30:00+08:00')), Date.parse('2026-12-30T14:00:00+08:00'));
+  assert.equal(nextCycleAt(cycleBaseAt, interval, cycleBaseAt), Date.parse('2026-12-30T10:01:00+08:00'));
+  assert.equal(nextCycleAt(cycleBaseAt, interval, Date.parse('2026-12-30T12:30:00+08:00')), Date.parse('2026-12-30T14:01:00+08:00'));
 });
 
 test('fixed boss schedules are not routed through cycle boot-time reset', async () => {
   const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
   assert.match(source, /if \(boss\.kind === 'fixed'\) \{[\s\S]*?getFixedBossStatus\(boss\.name, now, TZ\)/);
   assert.match(source, /if\(b\.kind==='fixed'\) \{[\s\S]*?getFixedBossStatus\(b\.name,now,timezone\)/);
+});
+
+
+test('boot reset applies a one-minute baseline to every cycle boss and ignores kills at or before it', async () => {
+  const source = await readFile(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(source, /const bootBaseAt\s*=\s*bootAt\s*==\s*null\s*\?\s*null\s*:\s*bootAt\s*\+\s*60000/);
+  assert.match(source, /boss\.latest_killed_at\s*<=\s*bootBaseAt/);
+  assert.match(source, /b\.latest_killed_at\s*<=\s*bootBaseAt/);
+  assert.match(source, /hasCycleBaseline/);
+  assert.match(source, /row\.hasKill\s*\|\|\s*row\.hasCycleBaseline/);
 });
