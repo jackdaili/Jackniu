@@ -663,7 +663,7 @@ export function nextCycleAt(baseAt, intervalMs, nowMs) {
   return baseAt + (Math.floor((nowMs - baseAt) / intervalMs) + 1) * intervalMs;
 }
 export function parseBootTime(input, nowMs = Date.now()) {
-  const match = String(input).trim().match(/^(\\d{2})(\\d{2})$/) || String(input).trim().match(/^(\\d{2}):(\\d{2})$/);
+  const match = String(input).trim().match(/^(\d{2})(\d{2})$/) || String(input).trim().match(/^(\d{2}):(\d{2})$/);
   if (!match) return null;
   const hour = Number(match[1]), minute = Number(match[2]);
   if (hour > 23 || minute > 59) return null;
@@ -673,7 +673,7 @@ export function parseBootTime(input, nowMs = Date.now()) {
   let guess = Date.parse(iso+'Z');
   for (let i=0;i<3;i++) {
     const zone = new Intl.DateTimeFormat('en-US',{timeZone:TZ,timeZoneName:'longOffset'}).formatToParts(new Date(guess)).find(p=>p.type==='timeZoneName')?.value || 'GMT+00:00';
-    const offset = zone.match(/GMT([+-])(\\d{2}):(\\d{2})/);
+    const offset = zone.match(/GMT([+-])(\d{2}):(\d{2})/);
     const minutes = offset ? (offset[1]==='-'?-1:1)*(Number(offset[2])*60+Number(offset[3])) : 0;
     guess = Date.parse(iso+'Z')-minutes*60000;
   }
